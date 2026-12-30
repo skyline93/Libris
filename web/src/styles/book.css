@@ -1,0 +1,115 @@
+/* Book detail */
+
+.detail {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.detail__cover {
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-cover);
+  box-shadow: var(--shadow-cover);
+}
+
+.detail__body {
+  min-width: 0;
+}
+
+.detail__title {
+  max-width: 24ch;
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.detail__author {
+  margin-top: 8px;
+  color: var(--label-2);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.detail__progress {
+  max-width: 320px;
+  margin-top: 24px;
+}
+
+.detail__bar {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--fill);
+}
+
+.detail__bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.detail__percent {
+  margin-top: 6px;
+  color: var(--label-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.detail__meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--separator);
+  font-size: 13px;
+}
+
+.detail__meta dt {
+  color: var(--label-2);
+}
+
+.detail__meta dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail__description {
+  max-width: 62ch;
+  margin-top: 28px;
+  font-size: 15px;
+  line-height: 23px;
+  white-space: pre-line;
+}
+
+@media (max-width: 820px) {
+  .detail {
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .detail__title {
+    font-size: 26px;
+    line-height: 30px;
+  }
+}
+
+@media (max-width: 640px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail__cover {
+    width: 160px;
+  }
+}

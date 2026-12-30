@@ -1,76 +1,151 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useState } from "react";
 import type { BookSummary, ReadingStatus } from "../api/client";
-import { useCollections, useToggleCollectionBook, useUpdateBook } from "../api/queries";
-
-const STATUS_OPTIONS: { value: ReadingStatus; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "want", label: "Want to Read" },
-  { value: "reading", label: "Reading" },
-  { value: "finished", label: "Finished" },
-];
+import {
+  useCollections,
+  useDeleteBook,
+  useToggleCollectionBook,
+  useUpdateBook,
+} from "../api/queries";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Icon } from "../components/Icon";
+import { STATUS_OPTIONS } from "../lib/library";
 
 interface BookMenuProps {
   book: BookSummary;
-  onDelete: (id: string) => void;
+  variant?: "cover" | "button";
+  onDeleted?: () => void;
 }
 
-/** Per-book actions: reading status, collection membership and removal. */
-export function BookMenu({ book, onDelete }: BookMenuProps) {
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : "Something went wrong.";
+}
+
+/** Per-book actions: reading status, collections and removal. */
+export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps) {
   const collections = useCollections();
   const updateBook = useUpdateBook();
   const toggleCollection = useToggleCollectionBook();
+  const deleteBook = useDeleteBook();
+  const [confirming, setConfirming] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   return (
-    <details className="book__menu">
-      <summary className="book__menu-toggle" aria-label={`Manage ${book.title}`}>
-        ⋯
-      </summary>
-      <div className="book__menu-panel">
-        <p className="book__menu-label">Reading status</p>
-        {STATUS_OPTIONS.map((option) => (
+    <>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
           <button
-            key={option.value}
             type="button"
-            className={
-              option.value === book.status
-                ? "book__menu-item book__menu-item--active"
-                : "book__menu-item"
-            }
-            onClick={() => updateBook.mutate({ id: book.id, status: option.value })}
+            className={variant === "cover" ? "book__menu-trigger" : "icon-button"}
+            aria-label={`Manage ${book.title}`}
+            title="Book actions"
           >
-            {option.label}
+            <Icon name="ellipsis" size={16} />
           </button>
-        ))}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="ui-menu"
+            align="end"
+            sideOffset={6}
+            collisionPadding={12}
+          >
+            <DropdownMenu.Label className="ui-menu__label">Reading status</DropdownMenu.Label>
+            <DropdownMenu.RadioGroup
+              value={book.status}
+              onValueChange={(value) =>
+                updateBook.mutate({ id: book.id, status: value as ReadingStatus })
+              }
+            >
+              {STATUS_OPTIONS.map((option) => (
+                <DropdownMenu.RadioItem
+                  key={option.value}
+                  className="ui-menu__item"
+                  value={option.value}
+                >
+                  {option.label}
+                  <DropdownMenu.ItemIndicator className="ui-menu__indicator">
+                    <Icon name="check" size={14} />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
 
-        <p className="book__menu-label">Collections</p>
-        {collections.data && collections.data.length > 0 ? (
-          collections.data.map((collection) => (
-            <label key={collection.id} className="book__menu-check">
-              <input
-                type="checkbox"
+            <DropdownMenu.Separator className="ui-menu__separator" />
+            <DropdownMenu.Label className="ui-menu__label">Collections</DropdownMenu.Label>
+            {collections.isPending && (
+              <DropdownMenu.Item className="ui-menu__item" disabled>
+                Loading…
+              </DropdownMenu.Item>
+            )}
+            {collections.data?.length === 0 && (
+              <DropdownMenu.Item className="ui-menu__item" disabled>
+                No collections
+              </DropdownMenu.Item>
+            )}
+            {collections.isError && (
+              <DropdownMenu.Item className="ui-menu__item" disabled>
+                Couldn’t load collections
+              </DropdownMenu.Item>
+            )}
+            {collections.data?.map((collection) => (
+              <DropdownMenu.CheckboxItem
+                key={collection.id}
+                className="ui-menu__item"
                 checked={collection.book_ids.includes(book.id)}
-                onChange={(event) =>
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={(checked) =>
                   toggleCollection.mutate({
                     collectionId: collection.id,
                     bookId: book.id,
-                    member: event.target.checked,
+                    member: checked,
                   })
                 }
-              />
-              <span className="book__menu-check-label">{collection.name}</span>
-            </label>
-          ))
-        ) : (
-          <p className="book__menu-empty">No collections yet</p>
-        )}
+              >
+                {collection.name}
+                <DropdownMenu.ItemIndicator className="ui-menu__indicator">
+                  <Icon name="check" size={14} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.CheckboxItem>
+            ))}
 
-        <button
-          type="button"
-          className="book__menu-item book__menu-item--danger"
-          onClick={() => onDelete(book.id)}
-        >
-          Remove book
-        </button>
-      </div>
-    </details>
+            <DropdownMenu.Separator className="ui-menu__separator" />
+            <DropdownMenu.Item
+              className="ui-menu__item ui-menu__item--danger"
+              onSelect={() => {
+                setDeleteError(null);
+                setConfirming(true);
+              }}
+            >
+              Remove from Library
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={(open) => {
+          setConfirming(open);
+          if (!open) {
+            setDeleteError(null);
+          }
+        }}
+        title={`Remove “${book.title}”?`}
+        description="The book will be removed from your library. This can’t be undone."
+        confirmLabel="Remove"
+        busy={deleteBook.isPending}
+        error={deleteError}
+        onConfirm={() => {
+          deleteBook.mutate(book.id, {
+            onSuccess: () => {
+              setConfirming(false);
+              onDeleted?.();
+            },
+            onError: (cause) => setDeleteError(errorMessage(cause)),
+          });
+        }}
+      />
+    </>
   );
 }

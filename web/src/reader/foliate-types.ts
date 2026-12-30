@@ -15,6 +15,8 @@ export interface FoliateBook {
 
 export interface FoliateRenderer extends HTMLElement {
   setStyles?: (styles: string) => void;
+  getContents?: () => { doc: Document }[];
+  render?: () => void;
   next?: () => Promise<void>;
   goTo?: (target: unknown) => Promise<void>;
 }

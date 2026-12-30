@@ -9,7 +9,7 @@ import type {
   LoadDetail,
   RelocateDetail,
 } from "./foliate-types";
-import { type ReaderSettings, readerCss } from "./settings";
+import { marginWidth, type ReaderSettings, readerCss } from "./settings";
 
 export interface SelectionPoint extends NewAnnotation {
   x: number;
@@ -71,6 +71,42 @@ export function ReaderView({
         return;
       }
       watchedDocs.add(doc);
+
+      // Events inside the iframe do not reach the window; forward the ones the
+      // chrome and keyboard shortcuts listen for.
+      const forwardedKeys = new Set([
+        "ArrowLeft",
+        "ArrowRight",
+        "PageUp",
+        "PageDown",
+        " ",
+        "Escape",
+      ]);
+      doc.addEventListener("keydown", (event) => {
+        const target = event.target as HTMLElement | null;
+        if (
+          event.defaultPrevented ||
+          !forwardedKeys.has(event.key) ||
+          target?.closest("input, textarea, select, button, a, [contenteditable='true']")
+        ) {
+          return;
+        }
+        event.preventDefault();
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: event.key,
+            metaKey: event.metaKey,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      doc.addEventListener("pointermove", () => window.dispatchEvent(new Event("pointermove")), {
+        passive: true,
+      });
+
       doc.addEventListener("mouseup", () => {
         // Let the browser settle the selection before reading it.
         window.setTimeout(() => {
@@ -105,6 +141,12 @@ export function ReaderView({
     const handleLoad = (event: Event) => {
       const detail = (event as CustomEvent<LoadDetail>).detail;
       watchSelection(detail.doc, detail.index);
+      // A settings change during a page turn may have skipped the layout pass.
+      requestAnimationFrame(() => {
+        if (!disposed) {
+          applyLayout(element, callbacks.current.settings);
+        }
+      });
     };
 
     const handleRelocate = (event: Event) => {
@@ -121,9 +163,16 @@ export function ReaderView({
         if (disposed) {
           return;
         }
-        element.renderer?.setStyles?.(readerCss(callbacks.current.settings));
+        guardRenderer(element);
+        applyStyles(element, callbacks.current.settings);
         // foliate-js only renders after the first navigation.
         await element.goTo(initialTarget ?? 0).catch(() => element.goTo(0).catch(() => undefined));
+        if (applyLayout(element, callbacks.current.settings)) {
+          const anchor = element.lastLocation?.cfi;
+          if (anchor) {
+            await element.goTo(anchor).catch(() => undefined);
+          }
+        }
         callbacks.current.onReady(element);
         for (const annotation of callbacks.current.annotations.filter(isDrawn)) {
           await element.addAnnotation({ value: annotation.cfi, color: annotation.color });
@@ -155,8 +204,8 @@ export function ReaderView({
       return;
     }
     const anchor = element.lastLocation?.cfi;
-    element.renderer.setStyles?.(readerCss(settings));
-    if (anchor) {
+    applyStyles(element, settings);
+    if (applyLayout(element, settings) && anchor) {
       void element.goTo(anchor);
     }
   }, [settings]);
@@ -185,6 +234,51 @@ export function ReaderView({
   }, [annotations]);
 
   return <div className="reader__stage" ref={host} />;
+}
+
+function applyStyles(view: FoliateView, settings: ReaderSettings) {
+  view.renderer?.setStyles?.(readerCss(settings));
+}
+
+/**
+ * foliate's ResizeObserver can fire while a section is being replaced, leaving
+ * the paginator to render against a document without a body. Skip that frame;
+ * the next navigation or resize renders normally.
+ */
+function guardRenderer(view: FoliateView) {
+  const renderer = view.renderer;
+  const render = renderer?.render;
+  if (!renderer || !render) {
+    return;
+  }
+  renderer.render = () => {
+    try {
+      render.call(renderer);
+    } catch (cause) {
+      console.warn("reader layout skipped", cause);
+    }
+  };
+}
+
+/**
+ * Layout attributes make the paginator re-render immediately, so they are only
+ * set once a live document exists. Applying them mid-load crashes the engine.
+ */
+function applyLayout(view: FoliateView, settings: ReaderSettings): boolean {
+  const renderer = view.renderer;
+  const doc = renderer?.getContents?.()[0]?.doc;
+  if (!renderer || !doc?.body) {
+    return false;
+  }
+  renderer.setAttribute("max-column-count", "1");
+  renderer.setAttribute("max-inline-size", `${marginWidth(settings.margins)}px`);
+  renderer.setAttribute("margin", "56");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    renderer.removeAttribute("animated");
+  } else {
+    renderer.setAttribute("animated", "");
+  }
+  return true;
 }
 
 function isDrawn(annotation: Annotation): boolean {

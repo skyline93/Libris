@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HighlightColor } from "../api/client";
+import { Icon } from "../components/Icon";
 import { HIGHLIGHT_COLORS } from "./annotations";
 
 interface SelectionPopoverProps {
@@ -10,61 +11,119 @@ interface SelectionPopoverProps {
 }
 
 export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopoverProps) {
-  const [noteOpen, setNoteOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const [composing, setComposing] = useState(false);
   const [note, setNote] = useState("");
+  const [color, setColor] = useState<HighlightColor>("yellow");
 
-  const submit = (color: HighlightColor) => {
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) {
+        onDismiss();
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onDismiss();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onDismiss]);
+
+  useEffect(() => {
+    if (composing) {
+      textarea.current?.focus();
+    }
+  }, [composing]);
+
+  const left = Math.min(Math.max(x, 150), window.innerWidth - 150);
+  const top = Math.min(y, window.innerHeight - (composing ? 230 : 90));
+
+  const submit = (next: HighlightColor) => {
     const trimmed = note.trim();
-    onCreate(color, trimmed.length > 0 ? trimmed : null);
+    onCreate(next, trimmed.length > 0 ? trimmed : null);
     setNote("");
-    setNoteOpen(false);
+    setComposing(false);
   };
 
   return (
     <div
-      className="popover"
+      ref={root}
+      className="selection"
       role="dialog"
       aria-label="Highlight"
-      style={{ left: x, top: y }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          onDismiss();
-        }
-      }}
+      style={{ left, top }}
     >
-      <div className="popover__colors">
-        {HIGHLIGHT_COLORS.map((color) => (
+      <div className="selection__colors">
+        {HIGHLIGHT_COLORS.map((entry) => (
           <button
-            key={color.name}
+            key={entry.name}
             type="button"
-            className={color.name === "underline" ? "dot dot--underline" : "dot"}
-            style={{ background: color.css }}
-            aria-label={color.label}
-            onClick={() => (noteOpen ? submit(color.name) : submit(color.name))}
+            className={
+              entry.name === "underline"
+                ? "selection__dot selection__dot--underline"
+                : "selection__dot"
+            }
+            style={entry.name === "underline" ? undefined : { background: entry.css }}
+            aria-label={entry.label}
+            aria-pressed={composing ? color === entry.name : undefined}
+            onClick={() => {
+              if (composing) {
+                setColor(entry.name);
+              } else {
+                submit(entry.name);
+              }
+            }}
           />
         ))}
+        {!composing && (
+          <button
+            type="button"
+            className="selection__note-button"
+            onClick={() => setComposing(true)}
+          >
+            <Icon name="note" size={13} />
+            Note
+          </button>
+        )}
       </div>
-      {noteOpen ? (
-        <div className="popover__note">
+
+      {composing && (
+        <div className="selection__composer">
           <textarea
-            className="popover__textarea"
+            ref={textarea}
+            className="selection__textarea"
             placeholder="Add a note"
+            aria-label="Note"
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-          <div className="popover__actions">
-            <button type="button" className="button" onClick={() => submit("yellow")}>
-              Save
-            </button>
-            <button type="button" className="button" onClick={() => setNoteOpen(false)}>
+          <div className="selection__actions">
+            <button
+              type="button"
+              className="selection__button"
+              onClick={() => {
+                setComposing(false);
+                setNote("");
+              }}
+            >
               Cancel
+            </button>
+            <button
+              type="button"
+              className="selection__button selection__button--primary"
+              onClick={() => submit(color)}
+            >
+              Save
             </button>
           </div>
         </div>
-      ) : (
-        <button type="button" className="popover__note-button" onClick={() => setNoteOpen(true)}>
-          Add note
-        </button>
       )}
     </div>
   );

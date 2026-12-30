@@ -2,12 +2,14 @@
 
 export type ThemeName = "paper" | "sepia" | "gray" | "night";
 export type MarginSize = "narrow" | "medium" | "wide";
+export type FontFamily = "publisher" | "serif";
 
 export interface ReaderSettings {
   fontSize: number;
   lineHeight: number;
   theme: ThemeName;
   margins: MarginSize;
+  fontFamily: FontFamily;
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
@@ -15,6 +17,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   lineHeight: 1.6,
   theme: "paper",
   margins: "medium",
+  fontFamily: "publisher",
 };
 
 const THEMES: Record<ThemeName, { fg: string; bg: string; link: string; label: string }> = {
@@ -24,7 +27,8 @@ const THEMES: Record<ThemeName, { fg: string; bg: string; link: string; label: s
   night: { fg: "#b5b5ba", bg: "#000000", link: "#0a84ff", label: "Night" },
 };
 
-const MARGINS: Record<MarginSize, number> = { narrow: 32, medium: 64, wide: 112 };
+/** Wide margins mean a narrower text column. */
+const MEASURES: Record<MarginSize, number> = { narrow: 720, medium: 640, wide: 560 };
 
 const STORAGE_KEY = "libris.reader.settings";
 
@@ -36,8 +40,9 @@ export function themeOptions() {
   return Object.entries(THEMES).map(([name, value]) => ({ name: name as ThemeName, ...value }));
 }
 
-export function marginPixels(margins: MarginSize) {
-  return MARGINS[margins];
+/** The paginator's maximum inline size for the chosen margins. */
+export function marginWidth(margins: MarginSize) {
+  return MEASURES[margins];
 }
 
 export function loadSettings(): ReaderSettings {
@@ -56,22 +61,25 @@ export function saveSettings(settings: ReaderSettings) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
 }
 
+const SERIF_STACK = 'ui-serif, "New York", "Songti SC", Georgia, serif';
+
 /** CSS text injected into every chapter document by foliate-js. */
 export function readerCss(settings: ReaderSettings): string {
   const theme = THEMES[settings.theme];
-  const margin = MARGINS[settings.margins];
+  const serif = settings.fontFamily === "serif";
 
   return `
     @namespace epub "http://www.idpf.org/2007/ops";
     html {
       color-scheme: ${settings.theme === "night" || settings.theme === "gray" ? "dark" : "light"};
       color: ${theme.fg};
-      background: transparent;
+      background: ${theme.bg};
     }
     body {
       color: ${theme.fg};
+      background: ${theme.bg};
       font-size: ${settings.fontSize}px;
-      padding-inline: ${margin}px;
+      line-height: ${settings.lineHeight};
     }
     p, li, blockquote, dd {
       line-height: ${settings.lineHeight};
@@ -80,6 +88,13 @@ export function readerCss(settings: ReaderSettings): string {
       hyphens: auto;
       hanging-punctuation: allow-end last;
       widows: 2;
+    }
+    ${
+      serif
+        ? `p, li, blockquote, dd, h1, h2, h3, h4, h5, h6 {
+             font-family: ${SERIF_STACK} !important;
+           }`
+        : ""
     }
     [align="left"] { text-align: left; }
     [align="right"] { text-align: right; }
