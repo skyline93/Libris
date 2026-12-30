@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { api } from "../api/client";
+import { localDay } from "../lib/date";
 import type { RelocateDetail } from "./foliate-types";
 
 interface PendingSave {
@@ -46,6 +47,21 @@ export function useProgressSaver(bookId: string, clockOffsetMs: () => number) {
       .catch((error: unknown) => {
         console.warn("progress save failed", error);
       });
+
+    // Daily statistics count the same reading time; the session id makes a
+    // retry harmless.
+    if (seconds > 0) {
+      void api
+        .saveSession({
+          id: crypto.randomUUID(),
+          book_id: bookId,
+          day: localDay(),
+          seconds,
+        })
+        .catch((error: unknown) => {
+          console.warn("reading session save failed", error);
+        });
+    }
   }, [bookId, clockOffsetMs]);
 
   const record = useCallback(
