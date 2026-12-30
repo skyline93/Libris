@@ -12,6 +12,22 @@ export function useBooks(filters: BookFilters = {}) {
   });
 }
 
+export function useBook(id: string | undefined) {
+  return useQuery({
+    queryKey: ["book", id],
+    queryFn: () => api.book(id ?? ""),
+    enabled: Boolean(id),
+  });
+}
+
+export function useProgress(id: string | undefined) {
+  return useQuery({
+    queryKey: ["progress", id],
+    queryFn: () => api.progress(id ?? ""),
+    enabled: Boolean(id),
+  });
+}
+
 export function useImportBook() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -1,0 +1,63 @@
+/* Daily goal editor popover */
+
+.goal-editor {
+  width: 244px;
+}
+
+.goal-editor__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.goal-editor__stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.goal-editor__value {
+  min-width: 84px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-editor__presets {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.goal-editor__preset {
+  flex: 1;
+  height: 26px;
+  border-radius: var(--radius-control);
+  background: var(--fill);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-editor__preset:hover {
+  background: var(--fill-strong);
+}
+
+.goal-editor__preset--active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.goal-editor__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.goal-editor__error {
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: 11px;
+}

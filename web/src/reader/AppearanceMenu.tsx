@@ -1,27 +1,26 @@
-import type { MarginSize, ReaderSettings, ThemeName } from "./settings";
-import { marginPixels, themeOptions } from "./settings";
+import type { FontFamily, MarginSize, ReaderSettings, ThemeName } from "./settings";
+import { themeOptions } from "./settings";
 
 interface AppearanceMenuProps {
   settings: ReaderSettings;
   onChange: (patch: Partial<ReaderSettings>) => void;
-  onClose: () => void;
 }
 
-const MARGIN_OPTIONS: MarginSize[] = ["narrow", "medium", "wide"];
+const MARGINS: { value: MarginSize; label: string }[] = [
+  { value: "narrow", label: "Narrow" },
+  { value: "medium", label: "Medium" },
+  { value: "wide", label: "Wide" },
+];
 
-export function AppearanceMenu({ settings, onChange, onClose }: AppearanceMenuProps) {
-  const update = (patch: Partial<ReaderSettings>) => onChange(patch);
+const FONTS: { value: FontFamily; label: string }[] = [
+  { value: "publisher", label: "Publisher" },
+  { value: "serif", label: "Serif" },
+];
 
+export function AppearanceMenu({ settings, onChange }: AppearanceMenuProps) {
   return (
-    <div className="panel panel--right" role="dialog" aria-label="Appearance">
-      <header className="panel__header">
-        <h2 className="panel__title">Appearance</h2>
-        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
-      </header>
-
-      <section className="appearance__section">
+    <div>
+      <section>
         <h3 className="appearance__label">Theme</h3>
         <div className="swatches">
           {themeOptions().map((theme) => (
@@ -31,31 +30,34 @@ export function AppearanceMenu({ settings, onChange, onClose }: AppearanceMenuPr
               className={settings.theme === theme.name ? "swatch swatch--active" : "swatch"}
               style={{ background: theme.bg, color: theme.fg }}
               aria-label={theme.label}
-              onClick={() => update({ theme: theme.name as ThemeName })}
+              aria-pressed={settings.theme === theme.name}
+              onClick={() => onChange({ theme: theme.name as ThemeName })}
             >
-              Aa
+              <span className="swatch__line" aria-hidden="true" />
+              <span className="swatch__line" aria-hidden="true" />
+              <span className="swatch__line" aria-hidden="true" />
             </button>
           ))}
         </div>
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Font size</h3>
-        <div className="stepper">
+        <h3 className="appearance__label">Text Size</h3>
+        <div className="reader-stepper">
           <button
             type="button"
             className="icon-button"
-            aria-label="Decrease font size"
-            onClick={() => update({ fontSize: Math.max(12, settings.fontSize - 1) })}
+            aria-label="Decrease text size"
+            onClick={() => onChange({ fontSize: Math.max(12, settings.fontSize - 1) })}
           >
             A−
           </button>
-          <span className="stepper__value">{settings.fontSize}</span>
+          <span className="reader-stepper__value">{settings.fontSize}</span>
           <button
             type="button"
             className="icon-button"
-            aria-label="Increase font size"
-            onClick={() => update({ fontSize: Math.min(32, settings.fontSize + 1) })}
+            aria-label="Increase text size"
+            onClick={() => onChange({ fontSize: Math.min(32, settings.fontSize + 1) })}
           >
             A+
           </button>
@@ -63,25 +65,29 @@ export function AppearanceMenu({ settings, onChange, onClose }: AppearanceMenuPr
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Line spacing</h3>
-        <div className="stepper">
+        <h3 className="appearance__label">Line Spacing</h3>
+        <div className="reader-stepper">
           <button
             type="button"
             className="icon-button"
             aria-label="Decrease line spacing"
             onClick={() =>
-              update({ lineHeight: Math.max(1.2, Number((settings.lineHeight - 0.1).toFixed(1))) })
+              onChange({
+                lineHeight: Math.max(1.2, Number((settings.lineHeight - 0.1).toFixed(1))),
+              })
             }
           >
             −
           </button>
-          <span className="stepper__value">{settings.lineHeight.toFixed(1)}</span>
+          <span className="reader-stepper__value">{settings.lineHeight.toFixed(1)}</span>
           <button
             type="button"
             className="icon-button"
             aria-label="Increase line spacing"
             onClick={() =>
-              update({ lineHeight: Math.min(2.4, Number((settings.lineHeight + 0.1).toFixed(1))) })
+              onChange({
+                lineHeight: Math.min(2.4, Number((settings.lineHeight + 0.1).toFixed(1))),
+              })
             }
           >
             +
@@ -91,19 +97,41 @@ export function AppearanceMenu({ settings, onChange, onClose }: AppearanceMenuPr
 
       <section className="appearance__section">
         <h3 className="appearance__label">Margins</h3>
-        <div className="segmented">
-          {MARGIN_OPTIONS.map((size) => (
+        <div className="segmented segmented--fill">
+          {MARGINS.map((option) => (
             <button
-              key={size}
+              key={option.value}
               type="button"
               className={
-                settings.margins === size
+                settings.margins === option.value
                   ? "segmented__item segmented__item--active"
                   : "segmented__item"
               }
-              onClick={() => update({ margins: size })}
+              aria-pressed={settings.margins === option.value}
+              onClick={() => onChange({ margins: option.value })}
             >
-              {size} ({marginPixels(size)})
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="appearance__section">
+        <h3 className="appearance__label">Font</h3>
+        <div className="segmented segmented--fill">
+          {FONTS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={
+                settings.fontFamily === option.value
+                  ? "segmented__item segmented__item--active"
+                  : "segmented__item"
+              }
+              aria-pressed={settings.fontFamily === option.value}
+              onClick={() => onChange({ fontFamily: option.value })}
+            >
+              {option.label}
             </button>
           ))}
         </div>

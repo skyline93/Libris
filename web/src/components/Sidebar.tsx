@@ -1,76 +1,94 @@
 import { Link, useLocation, useSearchParams } from "react-router";
-import { useCollections, useCreateCollection } from "../api/queries";
+import { libraryHref } from "../lib/library";
+import { CollectionList } from "./CollectionList";
+import { Icon } from "./Icon";
 
-const items = [
-  { to: "/library", label: "Library" },
-  { to: "/notes", label: "Notes" },
-  { to: "/settings", label: "Settings" },
-];
+function linkClass(active: boolean, extra = "") {
+  const base = active ? "sidebar__link sidebar__link--active" : "sidebar__link";
+  return extra ? `${base} ${extra}` : base;
+}
 
 export function Sidebar() {
-  const collections = useCollections();
-  const createCollection = useCreateCollection();
   const location = useLocation();
   const [params] = useSearchParams();
-  const activeCollection = params.get("collection");
-  const inLibrary = location.pathname === "/" || location.pathname === "/library";
+  const path = location.pathname;
+  const status = params.get("status");
+  const collection = params.get("collection");
+  const sort = params.get("sort");
+  const inLibrary = path === "/" || path === "/library";
+  const base = new URLSearchParams(sort ? { sort } : undefined);
 
-  const isActive = (to: string) =>
-    to === "/library" ? inLibrary && !activeCollection : location.pathname.startsWith(to);
-
-  const newCollection = () => {
-    const name = window.prompt("Name for the new collection");
-    if (name?.trim()) {
-      createCollection.mutate(name.trim());
-    }
-  };
+  const allHref = libraryHref(base, { status: null, collection: null, q: null });
+  const wantHref = libraryHref(base, { status: "want", collection: null, q: null });
+  const finishedHref = libraryHref(base, { status: "finished", collection: null, q: null });
 
   return (
-    <nav className="sidebar" aria-label="Main">
-      <p className="sidebar__title">Libris</p>
-      <ul className="sidebar__list">
-        {items.map((item) => (
-          <li key={item.to}>
+    <aside className="sidebar" id="app-sidebar">
+      <nav className="sidebar__nav" aria-label="Library">
+        <ul className="sidebar__list">
+          <li>
             <Link
-              to={item.to}
-              className={
-                isActive(item.to) ? "sidebar__link sidebar__link--active" : "sidebar__link"
-              }
-              aria-current={isActive(item.to) ? "page" : undefined}
+              to="/reading"
+              className={linkClass(path === "/reading")}
+              aria-current={path === "/reading" ? "page" : undefined}
             >
-              {item.label}
+              <Icon name="reading" className="sidebar__icon" />
+              <span className="sidebar__label">Reading Now</span>
             </Link>
           </li>
-        ))}
-      </ul>
+        </ul>
 
-      <p className="sidebar__title sidebar__title--section">Collections</p>
-      <ul className="sidebar__list">
-        {collections.data?.map((collection) => {
-          const active = activeCollection === collection.id;
-          return (
-            <li key={collection.id}>
-              <Link
-                to={`/library?collection=${encodeURIComponent(collection.id)}`}
-                className={active ? "sidebar__link sidebar__link--active" : "sidebar__link"}
-                aria-current={active ? "page" : undefined}
-              >
-                <span className="sidebar__name">{collection.name}</span>
-                <span className="sidebar__count">{collection.book_ids.length}</span>
-              </Link>
-            </li>
-          );
-        })}
-        {collections.data?.length === 0 && <li className="sidebar__hint">No collections yet</li>}
-      </ul>
-      <button
-        type="button"
-        className="sidebar__add"
-        onClick={newCollection}
-        disabled={createCollection.isPending}
-      >
-        New Collection
-      </button>
-    </nav>
+        <p className="sidebar__section">Library</p>
+        <ul className="sidebar__list">
+          <li>
+            <Link
+              to={allHref}
+              className={linkClass(inLibrary && !status && !collection)}
+              aria-current={inLibrary && !status && !collection ? "page" : undefined}
+            >
+              <Icon name="books" className="sidebar__icon" />
+              <span className="sidebar__label">All Books</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to={wantHref}
+              className={linkClass(
+                inLibrary && status === "want" && !collection,
+                "sidebar__link--sub",
+              )}
+              aria-current={inLibrary && status === "want" && !collection ? "page" : undefined}
+            >
+              <span className="sidebar__label">Want to Read</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to={finishedHref}
+              className={linkClass(
+                inLibrary && status === "finished" && !collection,
+                "sidebar__link--sub",
+              )}
+              aria-current={inLibrary && status === "finished" && !collection ? "page" : undefined}
+            >
+              <span className="sidebar__label">Finished</span>
+            </Link>
+          </li>
+        </ul>
+
+        <CollectionList />
+      </nav>
+
+      <div className="sidebar__footer">
+        <Link
+          to="/settings"
+          className={linkClass(path === "/settings")}
+          aria-current={path === "/settings" ? "page" : undefined}
+        >
+          <Icon name="gear" className="sidebar__icon" />
+          <span className="sidebar__label">Settings</span>
+        </Link>
+      </div>
+    </aside>
   );
 }

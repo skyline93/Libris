@@ -1,19 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
 import { useClientConfig } from "../api/queries";
-import { AppearanceMenu } from "./AppearanceMenu";
 import { buildAnnotation, buildBookmark } from "./annotations";
 import type { FoliateView, RelocateDetail } from "./foliate-types";
 import { NotesDrawer } from "./NotesDrawer";
+import { ReaderChrome } from "./ReaderChrome";
 import { ReaderView, type SelectionPoint } from "./ReaderView";
 import { SelectionPopover } from "./SelectionPopover";
 import { loadSettings, type ReaderSettings, saveSettings, themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
 import { flattenToc, labelOf } from "./toc";
+import { useChromeIdle } from "./useChromeIdle";
 import { useProgressSaver } from "./useProgressSaver";
+import { useReaderKeys } from "./useReaderKeys";
 
 export function ReaderPage() {
   const { id = "" } = useParams();
@@ -44,7 +46,8 @@ export function ReaderPage() {
 
   const [settings, setSettingsState] = useState<ReaderSettings>(loadSettings);
   const [showToc, setShowToc] = useState(false);
-  const [showAppearance, setShowAppearance] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [location, setLocation] = useState<{
     fraction: number;
     label: string;
@@ -56,7 +59,6 @@ export function ReaderPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<SelectionPoint | null>(null);
-  const [showNotes, setShowNotes] = useState(false);
   const [currentCfi, setCurrentCfi] = useState<string | null>(null);
   const view = useRef<FoliateView | null>(null);
   const [toc, setToc] = useState<ReturnType<typeof flattenToc>>([]);
@@ -70,6 +72,10 @@ export function ReaderPage() {
     }
   }, [config.data]);
   const saver = useProgressSaver(id, () => clockOffset.current);
+
+  useEffect(() => {
+    document.title = `${book.data?.title ?? "Reading"} — Libris`;
+  }, [book.data?.title]);
 
   const queryClient = useQueryClient();
   const invalidateAnnotations = () =>
@@ -132,6 +138,7 @@ export function ReaderPage() {
 
   const onRelocate = (detail: RelocateDetail) => {
     setCurrentCfi(detail.cfi);
+    setSelection(null);
     setLocation({
       fraction: detail.fraction ?? 0,
       label: labelOf(detail.tocItem?.label),
@@ -140,45 +147,30 @@ export function ReaderPage() {
     saver.record(detail);
   };
 
-  const ready = !book.isPending && !progress.isPending && !file.isPending;
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-      const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) {
-        return;
-      }
-      const element = view.current;
-      if (!element) {
-        return;
-      }
-      if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
-        event.preventDefault();
-        void element.next();
-      } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
-        event.preventDefault();
-        void element.prev();
-      } else if (event.key === "Escape") {
-        setShowToc(false);
-        setShowAppearance(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  const closeOverlays = useCallback(() => {
+    setShowToc(false);
+    setShowNotes(false);
+    setAppearanceOpen(false);
+    setSelection(null);
   }, []);
 
+  useReaderKeys(view, closeOverlays);
+
+  const overlayOpen = showToc || showNotes || appearanceOpen || selection !== null;
+  const chromeVisible = useChromeIdle(overlayOpen);
+
+  const ready = !book.isPending && !progress.isPending && !file.isPending;
+
   const theme = themeColors(settings.theme);
-  const items = useMemo(() => toc, [toc]);
   const percent = Math.round(location.fraction * 100);
 
   if (book.isError || file.isError) {
     return (
       <div className="reader reader--message">
         <p>{error ?? "Could not open this book."}</p>
-        <Link to="/library">Back to library</Link>
+        <Link className="button" to={`/books/${id}`}>
+          Back to Book
+        </Link>
       </div>
     );
   }
@@ -190,64 +182,46 @@ export function ReaderPage() {
         {
           "--reader-bg": theme.bg,
           "--reader-fg": theme.fg,
+          "--reader-accent": theme.link,
           background: theme.bg,
           color: theme.fg,
         } as CSSProperties
       }
     >
-      <header className="reader__bar">
-        <Link to="/library" className="icon-button" aria-label="Back to library">
-          ‹
-        </Link>
-        <div className="reader__title">
-          <p className="reader__book">{book.data?.title ?? "Loading…"}</p>
-          {location.label && <p className="reader__chapter">{location.label}</p>}
-        </div>
-        <div className="reader__actions">
-          <button
-            type="button"
-            className={bookmarkHere ? "icon-button icon-button--active" : "icon-button"}
-            aria-label={bookmarkHere ? "Remove bookmark" : "Add bookmark"}
-            onClick={toggleBookmark}
-          >
-            ⚑
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Annotations"
-            onClick={() => {
-              setShowNotes((open) => !open);
-              setShowToc(false);
-              setShowAppearance(false);
-            }}
-          >
-            ✎
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Table of contents"
-            onClick={() => {
-              setShowToc((open) => !open);
-              setShowAppearance(false);
-            }}
-          >
-            ☰
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Appearance"
-            onClick={() => {
-              setShowAppearance((open) => !open);
-              setShowToc(false);
-            }}
-          >
-            Aa
-          </button>
-        </div>
-      </header>
+      <ReaderChrome
+        bookId={id}
+        title={book.data?.title ?? "Loading…"}
+        chapter={location.label}
+        visible={chromeVisible}
+        fraction={location.fraction}
+        percent={percent}
+        bookmarked={Boolean(bookmarkHere)}
+        settings={settings}
+        appearanceOpen={appearanceOpen}
+        tocOpen={showToc}
+        notesOpen={showNotes}
+        theme={theme}
+        onToggleBookmark={toggleBookmark}
+        onToggleToc={() => {
+          setShowToc((open) => !open);
+          setShowNotes(false);
+          setAppearanceOpen(false);
+        }}
+        onToggleNotes={() => {
+          setShowNotes((open) => !open);
+          setShowToc(false);
+          setAppearanceOpen(false);
+        }}
+        onGoToFraction={(value) => void view.current?.goToFraction(value)}
+        onChangeSettings={patchSettings}
+        onAppearanceOpenChange={(open) => {
+          setAppearanceOpen(open);
+          if (open) {
+            setShowToc(false);
+            setShowNotes(false);
+          }
+        }}
+      />
 
       {error && (
         <p className="reader__error" role="alert">
@@ -275,7 +249,7 @@ export function ReaderPage() {
 
         {showToc && (
           <TocDrawer
-            items={items}
+            items={toc}
             activeHref={location.href}
             onSelect={(href) => {
               void view.current?.goTo(href);
@@ -304,28 +278,7 @@ export function ReaderPage() {
             onDismiss={() => setSelection(null)}
           />
         )}
-        {showAppearance && (
-          <AppearanceMenu
-            settings={settings}
-            onChange={patchSettings}
-            onClose={() => setShowAppearance(false)}
-          />
-        )}
       </main>
-
-      <footer className="reader__footer">
-        <input
-          className="reader__slider"
-          type="range"
-          min={0}
-          max={1}
-          step={0.001}
-          value={location.fraction}
-          aria-label="Reading position"
-          onChange={(event) => void view.current?.goToFraction(Number(event.target.value))}
-        />
-        <span className="reader__percent">{percent}%</span>
-      </footer>
     </div>
   );
 }
