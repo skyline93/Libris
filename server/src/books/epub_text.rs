@@ -1,11 +1,11 @@
 //! Chapter text extraction for the full-text index.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
 
-use lol_html::{RewriteStrSettings, element, end_tag, rewrite_str, text};
+use quick_xml::Reader;
+use quick_xml::escape::{resolve_html5_entity, resolve_predefined_entity};
+use quick_xml::events::Event;
 use rbook::Epub;
 
 use crate::error::{AppError, Result};
@@ -93,45 +93,103 @@ fn normalize(href: &str) -> String {
 /// Extract the visible text of an XHTML document.
 ///
 /// Block boundaries become spaces so words from adjacent paragraphs do not run
-/// together. A document that cannot be parsed yields an empty string.
+/// together. A document that cannot be parsed yields the text collected so far.
 fn extract_text(html: &str) -> String {
-    let out = Rc::new(RefCell::new(String::new()));
-    let settings = RewriteStrSettings::new()
-        .append_element_content_handler(text!("body", {
-            let out = Rc::clone(&out);
-            move |chunk| {
-                out.borrow_mut().push_str(chunk.as_str());
-                Ok(())
-            }
-        }))
-        .append_element_content_handler(element!("br", {
-            let out = Rc::clone(&out);
-            move |_el| {
-                out.borrow_mut().push(' ');
-                Ok(())
-            }
-        }))
-        .append_element_content_handler(element!(
-            "p, div, li, h1, h2, h3, h4, h5, h6, blockquote, tr, td, th, section, article",
-            {
-                let out = Rc::clone(&out);
-                move |el| {
-                    let out = Rc::clone(&out);
-                    el.on_end_tag(end_tag!(move |_| {
-                        out.borrow_mut().push(' ');
-                        Ok(())
-                    }))
+    let mut reader = Reader::from_str(html);
+    let mut out = String::with_capacity(html.len() / 2);
+    let mut skipped = 0_usize;
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(event)) => {
+                let name = event.name();
+                let local = name.local_name();
+                let local = local.as_ref();
+                if IGNORED.contains(&local) {
+                    skipped += 1;
+                } else if skipped == 0 && is_breaking(local) {
+                    out.push(' ');
                 }
             }
-        ));
-
-    if rewrite_str(html, settings).is_err() {
-        return String::new();
+            Ok(Event::End(event)) => {
+                let name = event.name();
+                let local = name.local_name();
+                let local = local.as_ref();
+                if IGNORED.contains(&local) {
+                    skipped = skipped.saturating_sub(1);
+                } else if skipped == 0 && is_breaking(local) {
+                    out.push(' ');
+                }
+            }
+            Ok(Event::Empty(event)) => {
+                let name = event.name();
+                if skipped == 0 && is_breaking(name.local_name().as_ref()) {
+                    out.push(' ');
+                }
+            }
+            Ok(Event::Text(text)) => {
+                if skipped == 0 {
+                    out.push_str(text.as_ref());
+                }
+            }
+            Ok(Event::CData(text)) => {
+                if skipped == 0 {
+                    out.push_str(text.as_ref());
+                }
+            }
+            Ok(Event::GeneralRef(reference)) => {
+                if skipped == 0 {
+                    push_reference(&reference, &mut out);
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(_) => {}
+        }
     }
-    out.borrow()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Elements whose contents are markup or metadata, not prose.
+const IGNORED: [&str; 3] = ["head", "script", "style"];
+
+/// Elements that end a run of words.
+const BREAKING: [&str; 17] = [
+    "p",
+    "div",
+    "br",
+    "li",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "blockquote",
+    "tr",
+    "td",
+    "th",
+    "section",
+    "article",
+    "pre",
+];
+
+fn is_breaking(local: &str) -> bool {
+    BREAKING.contains(&local)
+}
+
+/// Append the replacement of a character or entity reference.
+fn push_reference(reference: &quick_xml::events::BytesRef<'_>, out: &mut String) {
+    if let Ok(Some(ch)) = reference.resolve_char_ref() {
+        out.push(ch);
+        return;
+    }
+    let name = reference.as_ref();
+    if let Some(replacement) = resolve_predefined_entity(name) {
+        out.push_str(replacement);
+    } else if let Some(replacement) = resolve_html5_entity(name) {
+        out.push_str(replacement);
+    }
 }
 
 #[cfg(test)]
@@ -148,6 +206,15 @@ mod tests {
     fn keeps_cjk_text_intact() {
         let html = "<body><p>这是第一段。</p><p>第二段。</p></body>";
         assert_eq!(extract_text(html), "这是第一段。 第二段。");
+    }
+
+    #[test]
+    fn decodes_entities_and_skips_metadata() {
+        let html = "<html><head><title>Ignore me</title></head><body>\
+                    <p>Tom &amp; Jerry&#39;s</p>\
+                    <script>var secret = 1;</script><style>.a {}</style>\
+                    <p>tail</p></body></html>";
+        assert_eq!(extract_text(html), "Tom & Jerry's tail");
     }
 
     #[test]
