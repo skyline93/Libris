@@ -1,0 +1,12 @@
+{
+  "name": "libris",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Repository tooling: commit message checks",
+  "license": "MIT",
+  "packageManager": "pnpm@10.13.1",
+  "devDependencies": {
+    "@commitlint/cli": "^20.1.0",
+    "@commitlint/config-conventional": "^20.0.0"
+  }
+}

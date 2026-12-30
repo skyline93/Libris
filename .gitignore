@@ -1,0 +1,27 @@
+# Build artifacts
+/target/
+/web/node_modules/
+/web/dist/
+*.log
+
+# Local data and secrets
+/data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# Process documents (see .agents/rules/project.md)
+/docs/decisions/
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
+
+# Repository tooling
+/node_modules/
+
+# Local agent skills (installed per machine)
+/.agents/skills/
