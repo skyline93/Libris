@@ -6,6 +6,7 @@ import { router } from "./router";
 import "./styles/tokens.css";
 import "./styles/global.css";
 import "./styles/search.css";
+import "./styles/settings.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

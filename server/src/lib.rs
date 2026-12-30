@@ -4,6 +4,8 @@ pub mod books;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod reading;
 pub mod routes;
 pub mod search;
+pub mod settings;
 pub mod state;

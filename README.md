@@ -24,8 +24,9 @@ What works today: importing EPUB files into a server-owned library (streamed
 upload, SHA-256 deduplication, metadata, cover and table of contents), a reader
 that paginates the book with its table of contents, appearance settings and
 saved reading progress, annotations — bookmarks, five-colour highlights and
-notes, with Markdown or JSON export — and cross-book full-text search that jumps
-to the matching chapter.
+notes, with Markdown or JSON export — cross-book full-text search that jumps to
+the matching chapter, library sorting, status filters and collections, and a
+reading-statistics page with a daily goal.
 
 Planned, in order: offline reading and writing, then optional AI assistance and
 a notes library export.

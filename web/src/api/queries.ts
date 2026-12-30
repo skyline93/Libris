@@ -32,3 +32,25 @@ export function useSearch(query: string) {
     enabled: query.length > 0,
   });
 }
+
+export function useSettings() {
+  return useQuery({ queryKey: ["settings"], queryFn: api.settings });
+}
+
+export function useSaveSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.saveSettings,
+    onSuccess: (settings) => {
+      queryClient.setQueryData(["settings"], settings);
+      void queryClient.invalidateQueries({ queryKey: ["stats"] });
+    },
+  });
+}
+
+export function useReadingStats(from: string, to: string) {
+  return useQuery({
+    queryKey: ["stats", from, to],
+    queryFn: () => api.stats(from, to),
+  });
+}
