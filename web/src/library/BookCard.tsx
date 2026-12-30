@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { api, type BookSummary } from "../api/client";
+import { BookMenu } from "./BookMenu";
 
 interface BookCardProps {
   book: BookSummary;
@@ -25,15 +26,8 @@ export function BookCard({ book, onDelete }: BookCardProps) {
             </div>
           )}
         </Link>
-        <button
-          type="button"
-          className="book__remove"
-          aria-label={`Remove ${book.title}`}
-          onClick={() => onDelete(book.id)}
-        >
-          ×
-        </button>
       </div>
+      <BookMenu book={book} onDelete={onDelete} />
       <figcaption>
         <p className="book__title" title={book.title}>
           {book.title}

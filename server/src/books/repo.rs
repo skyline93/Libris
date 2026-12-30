@@ -1,10 +1,10 @@
-//! Book rows: listing, lookup, insertion and soft deletion.
+//! Book rows: listing, lookup, insertion, updates and soft deletion.
 
-use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
+use serde::{Deserialize, Serialize};
 
 use crate::books::epub_meta::TocItem;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 
 /// One row in the library grid.
 #[derive(Debug, Serialize)]
@@ -83,6 +83,39 @@ pub struct NewBook<'a> {
 const SUMMARY_COLUMNS: &str = "b.id, b.title, b.sort_title, b.authors, b.status, b.cover_ext, \
                                b.added_at, p.last_opened_at";
 
+/// Reading statuses a book can have.
+pub const STATUSES: [&str; 4] = ["none", "want", "reading", "finished"];
+
+/// How the library list is ordered.
+const SORTS: [(&str, &str); 4] = [
+    ("recent", "COALESCE(p.last_opened_at, b.added_at) DESC"),
+    ("title", "b.sort_title ASC"),
+    ("author", "b.authors ASC, b.sort_title ASC"),
+    ("added", "b.added_at DESC"),
+];
+
+/// Filters and ordering for the library list.
+#[derive(Debug, Default)]
+pub struct ListQuery {
+    /// One of `recent`, `title`, `author` or `added`; defaults to `recent`.
+    pub sort: Option<String>,
+    /// Restrict to one reading status.
+    pub status: Option<String>,
+    /// Restrict to the books in one collection.
+    pub collection: Option<String>,
+    /// Match the title or an author.
+    pub q: Option<String>,
+}
+
+/// Fields a client may change on a book.
+#[derive(Debug, Deserialize)]
+pub struct BookPatch {
+    /// New reading status.
+    pub status: Option<String>,
+    /// New title.
+    pub title: Option<String>,
+}
+
 /// Find a live book whose content hash matches.
 ///
 /// # Errors
@@ -98,20 +131,121 @@ pub fn find_by_hash(conn: &Connection, hash: &str) -> Result<Option<BookSummary>
     Ok(book)
 }
 
-/// List every live book, most recently opened or added first.
+/// List live books, filtered and ordered by the query.
+///
+/// # Errors
+///
+/// Returns a `400` error for an unknown sort or status, or an internal error
+/// when the query fails.
+pub fn list(conn: &Connection, query: &ListQuery) -> Result<Vec<BookSummary>> {
+    let order = match query.sort.as_deref() {
+        None => "COALESCE(p.last_opened_at, b.added_at) DESC",
+        Some(sort) => SORTS
+            .iter()
+            .find(|(name, _)| *name == sort)
+            .map(|(_, order)| *order)
+            .ok_or_else(|| AppError::bad_request("invalid_sort", format!("unknown sort {sort}")))?,
+    };
+    if let Some(status) = query.status.as_deref()
+        && !STATUSES.contains(&status)
+    {
+        return Err(AppError::bad_request(
+            "invalid_status",
+            format!("unknown status {status}"),
+        ));
+    }
+
+    let mut sql = format!(
+        "SELECT {SUMMARY_COLUMNS} FROM books b LEFT JOIN progress p ON p.book_id = b.id
+         WHERE b.deleted_at IS NULL"
+    );
+    let mut values: Vec<String> = Vec::new();
+    if let Some(status) = &query.status {
+        sql.push_str(" AND b.status = ?");
+        values.push(status.clone());
+    }
+    if let Some(collection) = &query.collection {
+        sql.push_str(
+            " AND EXISTS (SELECT 1 FROM collection_items ci
+                          WHERE ci.collection_id = ? AND ci.book_id = b.id)",
+        );
+        values.push(collection.clone());
+    }
+    if let Some(term) = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let pattern = format!("%{}%", escape_like(term));
+        sql.push_str(" AND (b.title LIKE ? ESCAPE '\\' OR b.authors LIKE ? ESCAPE '\\')");
+        values.push(pattern.clone());
+        values.push(pattern);
+    }
+    sql.push_str(" ORDER BY ");
+    sql.push_str(order);
+
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(values.iter()), map_summary)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn escape_like(term: &str) -> String {
+    term.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+/// Fetch the summary fields for one live book.
 ///
 /// # Errors
 ///
 /// Returns an error when the query fails.
-pub fn list(conn: &Connection) -> Result<Vec<BookSummary>> {
+pub fn get_summary(conn: &Connection, id: &str) -> Result<Option<BookSummary>> {
     let sql = format!(
         "SELECT {SUMMARY_COLUMNS} FROM books b LEFT JOIN progress p ON p.book_id = b.id
-         WHERE b.deleted_at IS NULL
-         ORDER BY COALESCE(p.last_opened_at, b.added_at) DESC"
+         WHERE b.id = ?1 AND b.deleted_at IS NULL"
     );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map([], map_summary)?;
-    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    let book = stmt.query_row([id], map_summary).optional()?;
+    Ok(book)
+}
+
+/// Change a book's status or title.
+///
+/// Returns `None` when the book does not exist.
+///
+/// # Errors
+///
+/// Returns a `400` error for an unknown status, or an internal error when the
+/// update fails.
+pub fn update(conn: &Connection, id: &str, patch: &BookPatch) -> Result<Option<BookSummary>> {
+    if let Some(status) = patch.status.as_deref()
+        && !STATUSES.contains(&status)
+    {
+        return Err(AppError::bad_request(
+            "invalid_status",
+            format!("unknown status {status}"),
+        ));
+    }
+
+    let Some(existing) = get_summary(conn, id)? else {
+        return Ok(None);
+    };
+    let title = patch
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or(&existing.title);
+    let now = crate::state::now_ms();
+    conn.execute(
+        "UPDATE books SET
+           title = ?2,
+           sort_title = ?3,
+           status = COALESCE(?4, status),
+           finished_at = CASE WHEN ?4 IS NULL THEN finished_at
+                              WHEN ?4 = 'finished' THEN ?5 ELSE NULL END,
+           updated_at = ?5
+         WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, title, title.to_lowercase(), patch.status, now],
+    )?;
+    get_summary(conn, id)
 }
 
 /// Fetch one live book with its detail fields.

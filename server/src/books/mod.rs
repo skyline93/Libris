@@ -1,6 +1,7 @@
 //! Book import and storage metadata extraction.
 
 pub mod annotations;
+pub mod collections;
 pub mod epub_meta;
 pub mod epub_text;
 pub mod export;
