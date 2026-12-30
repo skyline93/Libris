@@ -1,5 +1,6 @@
 //! HTTP routes: JSON API under `/api`, the built frontend for everything else.
 
+mod annotations;
 mod books;
 mod config_route;
 mod health;
@@ -20,7 +21,8 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health::health))
         .route("/config", get(config_route::config))
-        .nest("/books", books::router());
+        .nest("/books", books::router())
+        .merge(annotations::router());
 
     Router::new()
         .nest("/api", api)

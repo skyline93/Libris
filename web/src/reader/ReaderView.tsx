@@ -1,13 +1,28 @@
 import { useEffect, useRef } from "react";
 import "foliate-js/view.js";
-import type { FoliateView, RelocateDetail } from "./foliate-types";
+import { Overlayer } from "foliate-js/overlayer.js";
+import type { Annotation } from "../api/client";
+import { colorCss, type NewAnnotation } from "./annotations";
+import type {
+  DrawAnnotationDetail,
+  FoliateView,
+  LoadDetail,
+  RelocateDetail,
+} from "./foliate-types";
 import { type ReaderSettings, readerCss } from "./settings";
+
+export interface SelectionPoint extends NewAnnotation {
+  x: number;
+  y: number;
+}
 
 interface ReaderViewProps {
   blob: File;
   initialCfi: string | null;
   settings: ReaderSettings;
+  annotations: Annotation[];
   onRelocate: (detail: RelocateDetail) => void;
+  onSelect: (selection: SelectionPoint | null) => void;
   onReady: (view: FoliateView) => void;
   onError: (message: string) => void;
 }
@@ -16,14 +31,17 @@ export function ReaderView({
   blob,
   initialCfi,
   settings,
+  annotations,
   onRelocate,
+  onSelect,
   onReady,
   onError,
 }: ReaderViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<FoliateView | null>(null);
-  const callbacks = useRef({ onRelocate, onReady, onError, settings });
-  callbacks.current = { onRelocate, onReady, onError, settings };
+  const applied = useRef<Map<string, Annotation>>(new Map());
+  const callbacks = useRef({ onRelocate, onSelect, onReady, onError, settings, annotations });
+  callbacks.current = { onRelocate, onSelect, onReady, onError, settings, annotations };
 
   useEffect(() => {
     const container = host.current;
@@ -34,12 +52,67 @@ export function ReaderView({
     const element = document.createElement("foliate-view") as FoliateView;
     container.append(element);
     view.current = element;
+    applied.current = new Map();
 
     let disposed = false;
+    const watchedDocs = new WeakSet<Document>();
+
+    const drawAnnotation = (event: Event) => {
+      const detail = (event as CustomEvent<DrawAnnotationDetail>).detail;
+      const color = colorCss((detail.annotation.color as Annotation["color"]) ?? "yellow");
+      const draw =
+        detail.annotation.color === "underline" ? Overlayer.underline : Overlayer.highlight;
+      detail.draw(draw, { color });
+    };
+
+    const watchSelection = (doc: Document, index: number) => {
+      if (watchedDocs.has(doc)) {
+        return;
+      }
+      watchedDocs.add(doc);
+      doc.addEventListener("mouseup", () => {
+        // Let the browser settle the selection before reading it.
+        window.setTimeout(() => {
+          const selection = doc.getSelection();
+          if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+            callbacks.current.onSelect(null);
+            return;
+          }
+          const range = selection.getRangeAt(0);
+          const text = range.toString().trim();
+          if (!text) {
+            callbacks.current.onSelect(null);
+            return;
+          }
+          const rect = range.getBoundingClientRect();
+          const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
+          const location = element.lastLocation;
+          callbacks.current.onSelect({
+            cfi: element.getCFI(index, range),
+            text,
+            prefix: null,
+            suffix: null,
+            sectionHref: location?.tocItem?.href ?? null,
+            fraction: location?.fraction ?? 0,
+            x: (frame?.left ?? 0) + rect.left + rect.width / 2,
+            y: (frame?.top ?? 0) + rect.bottom + 8,
+          });
+        }, 10);
+      });
+    };
+
+    const handleLoad = (event: Event) => {
+      const detail = (event as CustomEvent<LoadDetail>).detail;
+      watchSelection(detail.doc, detail.index);
+    };
+
     const handleRelocate = (event: Event) => {
       callbacks.current.onRelocate((event as CustomEvent<RelocateDetail>).detail);
     };
+
+    element.addEventListener("load", handleLoad);
     element.addEventListener("relocate", handleRelocate);
+    element.addEventListener("draw-annotation", drawAnnotation);
 
     const open = async () => {
       try {
@@ -51,6 +124,10 @@ export function ReaderView({
         // foliate-js only renders after the first navigation.
         await element.goTo(initialCfi ?? 0).catch(() => element.goTo(0).catch(() => undefined));
         callbacks.current.onReady(element);
+        for (const annotation of callbacks.current.annotations.filter(isDrawn)) {
+          await element.addAnnotation({ value: annotation.cfi, color: annotation.color });
+          applied.current.set(annotation.id, annotation);
+        }
       } catch (cause) {
         if (!disposed) {
           callbacks.current.onError(
@@ -63,7 +140,9 @@ export function ReaderView({
 
     return () => {
       disposed = true;
+      element.removeEventListener("load", handleLoad);
       element.removeEventListener("relocate", handleRelocate);
+      element.removeEventListener("draw-annotation", drawAnnotation);
       element.remove();
       view.current = null;
     };
@@ -81,5 +160,32 @@ export function ReaderView({
     }
   }, [settings]);
 
+  useEffect(() => {
+    const element = view.current;
+    if (!element?.book) {
+      return;
+    }
+    // Bookmarks mark a single position and must not paint over a whole section.
+    const next = new Map(
+      annotations.filter(isDrawn).map((annotation) => [annotation.id, annotation]),
+    );
+    for (const [id, annotation] of applied.current) {
+      if (!next.has(id)) {
+        void element.deleteAnnotation({ value: annotation.cfi });
+      }
+    }
+    for (const annotation of annotations.filter(isDrawn)) {
+      const previous = applied.current.get(annotation.id);
+      if (!previous || previous.cfi !== annotation.cfi || previous.color !== annotation.color) {
+        void element.addAnnotation({ value: annotation.cfi, color: annotation.color });
+      }
+    }
+    applied.current = next;
+  }, [annotations]);
+
   return <div className="reader__stage" ref={host} />;
+}
+
+function isDrawn(annotation: Annotation): boolean {
+  return annotation.kind === "highlight";
 }

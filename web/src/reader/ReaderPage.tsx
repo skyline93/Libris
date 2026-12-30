@@ -1,12 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { api } from "../api/client";
+import { api, type HighlightColor } from "../api/client";
 import { useClientConfig } from "../api/queries";
 import { AppearanceMenu } from "./AppearanceMenu";
+import { buildAnnotation, buildBookmark } from "./annotations";
 import type { FoliateView, RelocateDetail } from "./foliate-types";
-import { ReaderView } from "./ReaderView";
+import { NotesDrawer } from "./NotesDrawer";
+import { ReaderView, type SelectionPoint } from "./ReaderView";
+import { SelectionPopover } from "./SelectionPopover";
 import { loadSettings, type ReaderSettings, saveSettings, themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
 import { flattenToc, labelOf } from "./toc";
@@ -17,6 +20,10 @@ export function ReaderPage() {
   const config = useClientConfig();
   const book = useQuery({ queryKey: ["book", id], queryFn: () => api.book(id) });
   const progress = useQuery({ queryKey: ["progress", id], queryFn: () => api.progress(id) });
+  const annotationsQuery = useQuery({
+    queryKey: ["annotations", id],
+    queryFn: () => api.annotations(id),
+  });
   const file = useQuery({
     queryKey: ["file", id],
     queryFn: async () => {
@@ -45,6 +52,9 @@ export function ReaderPage() {
     href: null,
   });
   const [error, setError] = useState<string | null>(null);
+  const [selection, setSelection] = useState<SelectionPoint | null>(null);
+  const [showNotes, setShowNotes] = useState(false);
+  const [currentCfi, setCurrentCfi] = useState<string | null>(null);
   const view = useRef<FoliateView | null>(null);
   const [toc, setToc] = useState<ReturnType<typeof flattenToc>>([]);
 
@@ -58,6 +68,57 @@ export function ReaderPage() {
   }, [config.data]);
   const saver = useProgressSaver(id, () => clockOffset.current);
 
+  const queryClient = useQueryClient();
+  const invalidateAnnotations = () =>
+    queryClient.invalidateQueries({ queryKey: ["annotations", id] });
+
+  const saveAnnotation = useMutation({
+    mutationFn: api.saveAnnotation,
+    onSuccess: () => invalidateAnnotations(),
+  });
+  const deleteAnnotation = useMutation({
+    mutationFn: api.deleteAnnotation,
+    onSuccess: () => invalidateAnnotations(),
+  });
+
+  const annotations = annotationsQuery.data ?? [];
+  const bookmarkHere = currentCfi
+    ? annotations.find((item) => item.kind === "bookmark" && item.cfi === currentCfi)
+    : undefined;
+
+  const createHighlight = (color: HighlightColor, note: string | null) => {
+    if (!selection) {
+      return;
+    }
+    saveAnnotation.mutate(buildAnnotation(id, color, selection, note, clockOffset.current));
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const toggleBookmark = () => {
+    if (!currentCfi) {
+      return;
+    }
+    if (bookmarkHere) {
+      deleteAnnotation.mutate(bookmarkHere.id);
+      return;
+    }
+    saveAnnotation.mutate(
+      buildBookmark(
+        id,
+        currentCfi,
+        location.label,
+        location.href,
+        location.fraction,
+        clockOffset.current,
+      ),
+    );
+  };
+
+  const exportAnnotations = (format: "markdown" | "json") => {
+    window.open(api.exportUrl(id, format), "_blank", "noopener");
+  };
+
   const patchSettings = (patch: Partial<ReaderSettings>) => {
     setSettingsState((current) => {
       const next = { ...current, ...patch };
@@ -67,6 +128,7 @@ export function ReaderPage() {
   };
 
   const onRelocate = (detail: RelocateDetail) => {
+    setCurrentCfi(detail.cfi);
     setLocation({
       fraction: detail.fraction,
       label: labelOf(detail.tocItem?.label),
@@ -141,6 +203,26 @@ export function ReaderPage() {
         <div className="reader__actions">
           <button
             type="button"
+            className={bookmarkHere ? "icon-button icon-button--active" : "icon-button"}
+            aria-label={bookmarkHere ? "Remove bookmark" : "Add bookmark"}
+            onClick={toggleBookmark}
+          >
+            ⚑
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Annotations"
+            onClick={() => {
+              setShowNotes((open) => !open);
+              setShowToc(false);
+              setShowAppearance(false);
+            }}
+          >
+            ✎
+          </button>
+          <button
+            type="button"
             className="icon-button"
             aria-label="Table of contents"
             onClick={() => {
@@ -176,7 +258,9 @@ export function ReaderPage() {
             blob={file.data}
             initialCfi={progress.data?.cfi ?? null}
             settings={settings}
+            annotations={annotations}
             onRelocate={onRelocate}
+            onSelect={setSelection}
             onReady={(element) => {
               view.current = element;
               setToc(flattenToc(element.book?.toc));
@@ -195,6 +279,26 @@ export function ReaderPage() {
               setShowToc(false);
             }}
             onClose={() => setShowToc(false)}
+          />
+        )}
+        {showNotes && (
+          <NotesDrawer
+            annotations={annotations}
+            onSelect={(annotation) => {
+              void view.current?.goTo(annotation.cfi);
+              setShowNotes(false);
+            }}
+            onDelete={(annotation) => deleteAnnotation.mutate(annotation.id)}
+            onExport={exportAnnotations}
+            onClose={() => setShowNotes(false)}
+          />
+        )}
+        {selection && (
+          <SelectionPopover
+            x={selection.x}
+            y={selection.y}
+            onCreate={createHighlight}
+            onDismiss={() => setSelection(null)}
           />
         )}
         {showAppearance && (
