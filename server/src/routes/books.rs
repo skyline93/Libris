@@ -1,70 +1,145 @@
-//! Library listing.
+//! Book routes: listing, import, detail, file and cover download, deletion.
 
-use axum::Json;
-use axum::extract::State;
-use serde::Serialize;
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Deserialize;
+use tokio_util::io::ReaderStream;
 
-use crate::error::Result;
+use crate::books::{book_path, cover_path, import, repo};
+use crate::error::{AppError, Result};
 use crate::state::AppState;
 
-/// One row in the library grid.
-#[derive(Debug, Serialize)]
-pub struct BookSummary {
-    /// Book id.
-    pub id: String,
-    /// Title as stored at import time.
-    pub title: String,
-    /// Title used for sorting.
-    pub sort_title: String,
-    /// Author names.
-    pub authors: Vec<String>,
-    /// Reading status: none, want, reading or finished.
-    pub status: String,
-    /// Cover image extension, when the book has one.
-    pub cover_ext: Option<String>,
-    /// When the book was imported, in Unix milliseconds.
-    pub added_at: i64,
-    /// When the book was last opened, in Unix milliseconds.
-    pub last_opened_at: Option<i64>,
+/// Book routes without their `/api/books` prefix.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/", get(list).post(create))
+        .route("/{id}", get(detail).delete(remove))
+        .route("/{id}/file", get(file))
+        .route("/{id}/cover", get(cover))
 }
 
-/// Response body for the library listing.
-#[derive(Debug, Serialize)]
-pub struct BookList {
-    /// Books, without deleted ones.
-    pub books: Vec<BookSummary>,
+#[derive(Debug, Deserialize)]
+struct CreateParams {
+    /// Title to use when the EPUB has none.
+    filename: Option<String>,
 }
 
-/// List every book in the library.
-///
-/// # Errors
-///
-/// Returns an error when the query fails.
-pub async fn list(State(state): State<AppState>) -> Result<Json<BookList>> {
+/// List every book.
+async fn list(State(state): State<AppState>) -> Result<Json<serde_json::Value>> {
     let conn = state.db.conn()?;
-    let mut stmt = conn.prepare(
-        "SELECT b.id, b.title, b.sort_title, b.authors, b.status, b.cover_ext, b.added_at,
-                p.last_opened_at
-         FROM books b
-         LEFT JOIN progress p ON p.book_id = b.id
-         WHERE b.deleted_at IS NULL
-         ORDER BY COALESCE(p.last_opened_at, b.added_at) DESC",
-    )?;
+    let books = repo::list(&conn)?;
+    Ok(Json(serde_json::json!({ "books": books })))
+}
 
-    let rows = stmt.query_map([], |row| {
-        let authors: String = row.get(3)?;
-        Ok(BookSummary {
-            id: row.get(0)?,
-            title: row.get(1)?,
-            sort_title: row.get(2)?,
-            authors: serde_json::from_str(&authors).unwrap_or_default(),
-            status: row.get(4)?,
-            cover_ext: row.get(5)?,
-            added_at: row.get(6)?,
-            last_opened_at: row.get(7)?,
-        })
-    })?;
+/// Import an EPUB from the request body.
+async fn create(
+    State(state): State<AppState>,
+    Query(params): Query<CreateParams>,
+    body: Body,
+) -> Result<Response> {
+    let fallback = params
+        .filename
+        .as_deref()
+        .and_then(|name| name.rsplit('/').next())
+        .map(|name| name.trim_end_matches(".epub").to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Untitled".to_owned());
 
-    let books = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(Json(BookList { books }))
+    let imported = import::import(&state, body, fallback).await?;
+    let status = if imported.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(imported.book)).into_response())
+}
+
+/// Fetch one book with its detail fields.
+async fn detail(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<repo::BookDetail>> {
+    let conn = state.db.conn()?;
+    let book = repo::get(&conn, &id)?;
+    book.map(Json)
+        .ok_or_else(|| AppError::not_found("book not found"))
+}
+
+/// Stream the stored EPUB.
+async fn file(State(state): State<AppState>, Path(id): Path<String>) -> Result<Response> {
+    let conn = state.db.conn()?;
+    let book = repo::get(&conn, &id)?.ok_or_else(|| AppError::not_found("book not found"))?;
+    drop(conn);
+
+    let path = book_path(&state.config.data_dir, &book.file_hash);
+    let file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| AppError::not_found("book file is missing"))?;
+    let stream = ReaderStream::new(file);
+
+    let headers = [
+        (
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/epub+zip"),
+        ),
+        (
+            header::CONTENT_LENGTH,
+            HeaderValue::from_str(&book.file_size.to_string())
+                .unwrap_or(HeaderValue::from_static("0")),
+        ),
+        (
+            header::ETAG,
+            HeaderValue::from_str(&format!("\"{}\"", book.file_hash))
+                .unwrap_or(HeaderValue::from_static("\"0\"")),
+        ),
+        (
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=31536000, immutable"),
+        ),
+    ];
+
+    Ok((headers, Body::from_stream(stream)).into_response())
+}
+
+/// Serve the stored cover image.
+async fn cover(State(state): State<AppState>, Path(id): Path<String>) -> Result<Response> {
+    let conn = state.db.conn()?;
+    let book = repo::get(&conn, &id)?.ok_or_else(|| AppError::not_found("book not found"))?;
+    drop(conn);
+
+    let ext = book
+        .summary
+        .cover_ext
+        .ok_or_else(|| AppError::not_found("book has no cover"))?;
+    let path = cover_path(&state.config.data_dir, &book.file_hash, &ext);
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|_| AppError::not_found("cover file is missing"))?;
+
+    Ok(([(header::CONTENT_TYPE, media_type_for(&ext))], bytes).into_response())
+}
+
+fn media_type_for(ext: &str) -> &'static str {
+    match ext {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Soft-delete a book.
+async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode> {
+    let conn = state.db.conn()?;
+    if repo::soft_delete(&conn, &id)? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::not_found("book not found"))
+    }
 }

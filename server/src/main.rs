@@ -1,16 +1,10 @@
 //! Libris server: a self-hosted ebook library and reading API.
 
-mod config;
-mod db;
-mod error;
-mod routes;
-mod state;
-
+use libris_server::config::Config;
+use libris_server::error::Result;
+use libris_server::routes;
+use libris_server::state::AppState;
 use tracing_subscriber::EnvFilter;
-
-use crate::config::Config;
-use crate::error::Result;
-use crate::state::AppState;
 
 #[tokio::main]
 async fn main() -> Result<()> {

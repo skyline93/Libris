@@ -11,6 +11,16 @@ pub type Result<T> = std::result::Result<T, AppError>;
 /// Failures that can end a request or abort startup.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    /// A request the server refused, with its status and stable error code.
+    #[error("{message}")]
+    Request {
+        /// HTTP status to send back.
+        status: StatusCode,
+        /// Stable machine-readable code.
+        code: &'static str,
+        /// Human-readable message.
+        message: String,
+    },
     /// Invalid configuration.
     #[error("configuration error: {0}")]
     Config(String),
@@ -26,19 +36,72 @@ pub enum AppError {
 }
 
 impl AppError {
+    /// A malformed or unsupported request body.
+    #[must_use]
+    pub fn bad_request(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Request {
+            status: StatusCode::BAD_REQUEST,
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// A resource that does not exist.
+    #[must_use]
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::Request {
+            status: StatusCode::NOT_FOUND,
+            code: "not_found",
+            message: message.into(),
+        }
+    }
+
+    /// A body larger than the configured limit.
+    #[must_use]
+    pub fn payload_too_large(limit_mb: u64) -> Self {
+        Self::Request {
+            status: StatusCode::PAYLOAD_TOO_LARGE,
+            code: "payload_too_large",
+            message: format!("file exceeds the {limit_mb} MB upload limit"),
+        }
+    }
+
+    /// A body whose format the server does not support.
+    #[must_use]
+    pub fn unsupported_media_type(message: impl Into<String>) -> Self {
+        Self::Request {
+            status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            code: "unsupported_media_type",
+            message: message.into(),
+        }
+    }
+
     fn code(&self) -> &'static str {
         match self {
+            Self::Request { code, .. } => code,
             Self::Config(_) => "config_error",
             Self::Database(_) | Self::Pool(_) => "database_error",
             Self::Io(_) => "io_error",
+        }
+    }
+
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Request { status, .. } => *status,
+            Self::Config(_) | Self::Database(_) | Self::Pool(_) | Self::Io(_) => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
         }
     }
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        tracing::error!(error = %self, "request failed");
+        let status = self.status();
+        if status.is_server_error() {
+            tracing::error!(error = %self, "request failed");
+        }
         let body = json!({ "error": { "code": self.code(), "message": self.to_string() } });
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
+        (status, Json(body)).into_response()
     }
 }

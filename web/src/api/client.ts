@@ -46,7 +46,53 @@ export interface Health {
   version: string;
 }
 
+export interface BookSummary {
+  id: string;
+  title: string;
+  sort_title: string;
+  authors: string[];
+  status: "none" | "want" | "reading" | "finished";
+  cover_ext: string | null;
+  added_at: number;
+  last_opened_at: number | null;
+}
+
+export interface TocItem {
+  label: string;
+  href: string | null;
+  depth: number;
+}
+
+export interface BookDetail extends BookSummary {
+  format: string;
+  file_size: number;
+  file_hash: string;
+  language: string | null;
+  publisher: string | null;
+  published_at: string | null;
+  description: string | null;
+  toc: TocItem[];
+  section_count: number;
+}
+
 export const api = {
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
+  books: () => request<{ books: BookSummary[] }>("/api/books").then((body) => body.books),
+  book: (id: string) => request<BookDetail>(`/api/books/${id}`),
+  importBook: (file: File) =>
+    request<BookSummary>(`/api/books?filename=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/epub+zip" },
+      body: file,
+    }),
+  deleteBook: (id: string) =>
+    fetch(`/api/books/${id}`, { method: "DELETE", headers: { "X-Libris-Request": "1" } }).then(
+      (response) => {
+        if (!response.ok) {
+          throw new ApiError(response.status, "delete_failed", response.statusText);
+        }
+      },
+    ),
+  coverUrl: (id: string) => `/api/books/${id}/cover`,
 };

@@ -15,6 +15,8 @@ pub struct Config {
     pub bind: SocketAddr,
     /// Directory with the built frontend assets.
     pub web_dir: PathBuf,
+    /// Largest accepted upload, in mebibytes.
+    pub max_upload_mb: u64,
 }
 
 impl Config {
@@ -22,23 +24,31 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns an error when `LIBRIS_BIND` cannot be parsed.
+    /// Returns an error when `LIBRIS_BIND` or `LIBRIS_MAX_UPLOAD_MB` is invalid.
     pub fn from_env() -> Result<Self> {
         let data_dir =
             env::var_os("LIBRIS_DATA_DIR").map_or_else(|| PathBuf::from("./data"), PathBuf::from);
         let bind = env::var("LIBRIS_BIND").map_or(Ok(DEFAULT_BIND), |raw| parse_bind(&raw))?;
         let web_dir = env::var_os("LIBRIS_WEB_DIR")
             .map_or_else(|| PathBuf::from("./web/dist"), PathBuf::from);
+        let max_upload_mb = match env::var("LIBRIS_MAX_UPLOAD_MB") {
+            Ok(raw) => raw.parse().map_err(|_| {
+                AppError::Config(format!("LIBRIS_MAX_UPLOAD_MB is not a number: {raw}"))
+            })?,
+            Err(_) => DEFAULT_MAX_UPLOAD_MB,
+        };
 
         Ok(Self {
             data_dir,
             bind,
             web_dir,
+            max_upload_mb,
         })
     }
 }
 
 const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8080);
+const DEFAULT_MAX_UPLOAD_MB: u64 = 256;
 
 fn parse_bind(raw: &str) -> Result<SocketAddr> {
     raw.parse()

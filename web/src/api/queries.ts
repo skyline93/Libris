@@ -1,6 +1,26 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 
 export function useClientConfig() {
   return useQuery({ queryKey: ["config"], queryFn: api.config });
+}
+
+export function useBooks() {
+  return useQuery({ queryKey: ["books"], queryFn: api.books });
+}
+
+export function useImportBook() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.importBook,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["books"] }),
+  });
+}
+
+export function useDeleteBook() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.deleteBook,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["books"] }),
+  });
 }
