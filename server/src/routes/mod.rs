@@ -2,6 +2,7 @@
 
 mod annotations;
 mod books;
+mod collections;
 mod config_route;
 mod health;
 pub mod progress;
@@ -23,6 +24,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/config", get(config_route::config))
         .nest("/books", books::router())
+        .nest("/collections", collections::router())
         .merge(annotations::router())
         .merge(search::router());
 
