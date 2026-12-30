@@ -20,6 +20,7 @@ async fn main() -> Result<()> {
     let web_dir = config.web_dir.clone();
 
     let state = AppState::new(config)?;
+    tokio::spawn(libris_server::search::backfill(state.clone()));
     if !web_dir.is_dir() {
         tracing::warn!(path = %web_dir.display(), "frontend build not found; only /api routes are served");
     }

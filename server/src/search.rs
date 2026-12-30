@@ -1,0 +1,324 @@
+//! Cross-book full-text search, backed by SQLite FTS5 and jieba.
+//!
+//! Chapter text is split into jieba tokens at index time and stored as a
+//! space-separated string, which the `unicode61` tokenizer indexes one
+//! token at a time. Queries are segmented the same way and quoted, so FTS5
+//! syntax in the user's input cannot change the query.
+
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
+use jieba_rs::Jieba;
+use rusqlite::{Connection, params};
+use serde::Serialize;
+
+use crate::books::epub_text::{self, SectionText};
+use crate::books::{book_path, repo};
+use crate::error::Result;
+use crate::state::AppState;
+
+/// One matching chapter, with a snippet around the first match.
+#[derive(Debug, Serialize)]
+pub struct SearchHit {
+    /// Id of the book the match belongs to.
+    pub book_id: String,
+    /// Title of that book.
+    pub book_title: String,
+    /// Authors of that book.
+    pub book_authors: Vec<String>,
+    /// Cover extension of that book, when it has a cover.
+    pub cover_ext: Option<String>,
+    /// Spine position of the matching chapter.
+    pub section_index: i64,
+    /// Path of the matching chapter, usable as a reader target.
+    pub section_href: String,
+    /// Table-of-contents label of the chapter, when known.
+    pub section_title: String,
+    /// Text around the first match, with matches wrapped in `<mark>`.
+    pub snippet: String,
+}
+
+fn jieba() -> &'static Jieba {
+    static JIEBA: OnceLock<Jieba> = OnceLock::new();
+    JIEBA.get_or_init(Jieba::new)
+}
+
+/// One query token per word, lowercased and without pure punctuation.
+fn query_terms(query: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    jieba()
+        .cut(query, true)
+        .into_iter()
+        .map(|token| token.word.to_lowercase())
+        .filter(|term| is_word(term))
+        .filter(|term| seen.insert(term.clone()))
+        .collect()
+}
+
+/// The index form of a text: every jieba token, including sub-words, joined by
+/// spaces.
+fn index_tokens(text: &str) -> String {
+    jieba()
+        .cut_for_search(text, true)
+        .into_iter()
+        .map(|token| token.word.to_lowercase())
+        .filter(|term| is_word(term))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_word(term: &str) -> bool {
+    term.chars().any(char::is_alphanumeric) && term.len() <= 64
+}
+
+/// Replace the search index entries of a book with the given sections.
+///
+/// The caller owns the transaction, so the book row and its index commit or
+/// roll back together.
+pub fn index_book(conn: &Connection, book_id: &str, sections: &[SectionText]) -> Result<()> {
+    conn.execute("DELETE FROM book_text WHERE book_id = ?1", [book_id])?;
+    let mut insert = conn.prepare(
+        "INSERT INTO book_text
+           (book_id, section_index, section_href, section_title, title, tokens, raw_text)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )?;
+    for section in sections {
+        insert.execute(params![
+            book_id,
+            i64::try_from(section.index).unwrap_or(i64::MAX),
+            section.href,
+            section.title,
+            index_tokens(&section.title),
+            index_tokens(&section.text),
+            section.text,
+        ])?;
+    }
+    Ok(())
+}
+
+/// Search every indexed book for the given query.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub fn search(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
+    let terms = query_terms(query);
+    if terms.is_empty() {
+        return Ok(Vec::new());
+    }
+    let expression = terms
+        .iter()
+        .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
+        .collect::<Vec<_>>()
+        .join(" AND ");
+
+    let mut stmt = conn.prepare(
+        "SELECT book_text.book_id, books.title, books.authors, books.cover_ext,
+                book_text.section_index, book_text.section_href, book_text.section_title,
+                book_text.raw_text
+         FROM book_text
+         JOIN books ON books.id = book_text.book_id AND books.deleted_at IS NULL
+         WHERE book_text MATCH ?1
+         ORDER BY bm25(book_text, 0.0, 0.0, 0.0, 0.0, 5.0, 1.0, 0.0)
+         LIMIT ?2",
+    )?;
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let rows = stmt.query_map(params![expression, limit], |row| {
+        let authors: String = row.get(2)?;
+        let raw: String = row.get(7)?;
+        Ok(SearchHit {
+            book_id: row.get(0)?,
+            book_title: row.get(1)?,
+            book_authors: serde_json::from_str(&authors).unwrap_or_default(),
+            cover_ext: row.get(3)?,
+            section_index: row.get(4)?,
+            section_href: row.get(5)?,
+            section_title: row.get(6)?,
+            snippet: snippet(&raw, &terms),
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+const SNIPPET_BEFORE: usize = 40;
+const SNIPPET_LENGTH: usize = 160;
+const ELLIPSIS: char = '…';
+
+fn snippet(raw: &str, terms: &[String]) -> String {
+    let lower = raw.to_lowercase();
+    let anchor = terms
+        .iter()
+        .filter_map(|term| lower.find(term))
+        .min()
+        .unwrap_or(0);
+    let start = floor_boundary(raw, anchor.saturating_sub(SNIPPET_BEFORE));
+    let end = ceil_boundary(raw, (anchor + SNIPPET_LENGTH).min(raw.len()));
+
+    let mut out = String::new();
+    if start > 0 {
+        out.push(ELLIPSIS);
+    }
+    out.push_str(&mark(&raw[start..end], terms));
+    if end < raw.len() {
+        out.push(ELLIPSIS);
+    }
+    out
+}
+
+fn floor_boundary(text: &str, mut index: usize) -> usize {
+    while index > 0 && !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
+fn ceil_boundary(text: &str, mut index: usize) -> usize {
+    while index < text.len() && !text.is_char_boundary(index) {
+        index += 1;
+    }
+    index
+}
+
+/// Escape a snippet and wrap every term occurrence in `<mark>`.
+///
+/// The result is safe to render as HTML: only the `<mark>` tags are markup.
+fn mark(text: &str, terms: &[String]) -> String {
+    let lower = text.to_lowercase();
+    let mut ranges = Vec::new();
+    for term in terms {
+        let mut from = 0;
+        while let Some(offset) = lower[from..].find(term.as_str()) {
+            let start = floor_boundary(text, from + offset);
+            let end = ceil_boundary(text, from + offset + term.len());
+            if end > start {
+                ranges.push((start, end));
+            }
+            from = (start + 1).max(from + offset + term.len());
+        }
+    }
+    ranges.sort_unstable();
+
+    let mut merged: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
+    for (start, end) in ranges {
+        if let Some(last) = merged.last_mut()
+            && start <= last.1
+        {
+            last.1 = last.1.max(end);
+            continue;
+        }
+        merged.push((start, end));
+    }
+
+    let mut out = String::new();
+    let mut cursor = 0;
+    for (start, end) in merged {
+        if start < cursor || end > text.len() {
+            continue;
+        }
+        out.push_str(&escape(&text[cursor..start]));
+        out.push_str("<mark>");
+        out.push_str(&escape(&text[start..end]));
+        out.push_str("</mark>");
+        cursor = end;
+    }
+    out.push_str(&escape(&text[cursor..]));
+    out
+}
+
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Index books that were imported before search existed.
+///
+/// Runs once at startup in the background and is a no-op when every book is
+/// already indexed.
+pub async fn backfill(state: AppState) {
+    let books = match state
+        .db
+        .conn()
+        .and_then(|conn| repo::unindexed_books(&conn))
+    {
+        Ok(books) => books,
+        Err(error) => {
+            tracing::warn!(%error, "could not look for unindexed books");
+            return;
+        }
+    };
+    if books.is_empty() {
+        return;
+    }
+    tracing::info!(count = books.len(), "indexing books for search");
+
+    for (id, file_hash) in books {
+        let path = book_path(&state.config.data_dir, &file_hash);
+        let sections = tokio::task::spawn_blocking(move || epub_text::sections(&path)).await;
+        let sections = match sections {
+            Ok(Ok(sections)) => sections,
+            Ok(Err(error)) => {
+                tracing::warn!(book_id = %id, %error, "could not extract text");
+                continue;
+            }
+            Err(error) => {
+                tracing::warn!(book_id = %id, %error, "indexing task failed");
+                continue;
+            }
+        };
+
+        let indexed = state.db.conn().and_then(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            index_book(&tx, &id, &sections)?;
+            repo::mark_indexed(&tx, &id)?;
+            tx.commit()?;
+            Ok(())
+        });
+        match indexed {
+            Ok(()) => tracing::info!(book_id = %id, sections = sections.len(), "indexed book"),
+            Err(error) => tracing::warn!(book_id = %id, %error, "could not index book"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_chinese_and_english() {
+        let terms = query_terms("风暴 stormy");
+        assert!(terms.contains(&"风暴".to_owned()));
+        assert!(terms.contains(&"stormy".to_owned()));
+    }
+
+    #[test]
+    fn drops_punctuation_only_terms() {
+        assert_eq!(query_terms("—— ！"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn marks_matches_and_escapes_markup() {
+        let marked = mark("a <b> stormy night", &["stormy".to_owned()]);
+        assert_eq!(marked, "a &lt;b&gt; <mark>stormy</mark> night");
+    }
+
+    #[test]
+    fn snippet_is_windowed() {
+        let raw = "x".repeat(500) + " needle " + &"y".repeat(500);
+        let snippet = snippet(&raw, &["needle".to_owned()]);
+        assert!(snippet.starts_with(ELLIPSIS));
+        assert!(snippet.contains("<mark>needle</mark>"));
+        assert!(snippet.ends_with(ELLIPSIS));
+        assert!(snippet.chars().count() < 220);
+    }
+}

@@ -5,6 +5,7 @@ mod books;
 mod config_route;
 mod health;
 pub mod progress;
+mod search;
 
 use axum::Router;
 use axum::routing::get;
@@ -22,7 +23,8 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/config", get(config_route::config))
         .nest("/books", books::router())
-        .merge(annotations::router());
+        .merge(annotations::router())
+        .merge(search::router());
 
     Router::new()
         .nest("/api", api)

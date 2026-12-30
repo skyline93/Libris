@@ -7,9 +7,11 @@ use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use crate::books::{book_path, cover_path, epub_meta, repo};
+use crate::books::epub_text::SectionText;
+use crate::books::{book_path, cover_path, epub_meta, epub_text, repo};
 use crate::config::Config;
 use crate::error::{AppError, Result};
+use crate::search;
 use crate::state::AppState;
 
 /// Result of an import request.
@@ -64,7 +66,7 @@ pub async fn import(
     }
     tokio::fs::rename(&tmp_path, &path).await?;
 
-    let (parsed, cover_file) =
+    let (parsed, cover_file, sections) =
         parse_in_background(&path, &fallback_title, &config.data_dir, &hash).await?;
     let cover_ext = parsed
         .cover
@@ -85,7 +87,17 @@ pub async fn import(
         section_count: i64::try_from(parsed.sections).unwrap_or(i64::MAX),
     };
 
-    match repo::insert(&conn, &new_book) {
+    // The book row and its search index land together or not at all.
+    let stored = (|| {
+        let tx = conn.unchecked_transaction()?;
+        let book = repo::insert(&tx, &new_book)?;
+        search::index_book(&tx, &book.id, &sections)?;
+        repo::mark_indexed(&tx, &book.id)?;
+        tx.commit()?;
+        Ok(book)
+    })();
+
+    match stored {
         Ok(book) => {
             tracing::info!(hash, title = %parsed.title, size, "imported book");
             Ok(Imported {
@@ -164,7 +176,7 @@ async fn sniff_epub(path: &Path) -> Result<()> {
     .map_err(|error| AppError::Config(format!("sniff task failed: {error}")))?
 }
 
-type ParsedAndCover = (epub_meta::ParsedBook, Option<PathBuf>);
+type ParsedAndCover = (epub_meta::ParsedBook, Option<PathBuf>, Vec<SectionText>);
 
 async fn parse_in_background(
     path: &Path,
@@ -179,6 +191,7 @@ async fn parse_in_background(
 
     tokio::task::spawn_blocking(move || {
         let parsed = epub_meta::parse(&path, &fallback_title)?;
+        let sections = epub_text::sections(&path)?;
         let cover_file = match &parsed.cover {
             Some((bytes, mime)) => {
                 let ext = epub_meta::cover_extension(mime).ok_or_else(|| {
@@ -196,7 +209,7 @@ async fn parse_in_background(
             }
             None => None,
         };
-        Ok((parsed, cover_file))
+        Ok((parsed, cover_file, sections))
     })
     .await
     .map_err(|error| AppError::Config(format!("parse task failed: {error}")))?

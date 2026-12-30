@@ -10,10 +10,34 @@ use crate::error::Result;
 #[allow(clippy::cast_possible_wrap)]
 pub const LATEST: i64 = MIGRATIONS.len() as i64;
 
-const MIGRATIONS: &[&str] = &[m001_initial_schema(), m002_book_section_count()];
+const MIGRATIONS: &[&str] = &[
+    m001_initial_schema(),
+    m002_book_section_count(),
+    m003_book_text(),
+];
 
 const fn m002_book_section_count() -> &'static str {
     "ALTER TABLE books ADD COLUMN section_count INTEGER NOT NULL DEFAULT 0;"
+}
+
+/// Full-text index of chapter text.
+///
+/// `tokens` holds space-separated jieba tokens, which is what `unicode61`
+/// indexes. The raw text is kept only to build result snippets. `indexed_at`
+/// records whether a book has been indexed, so books imported before this
+/// migration can be indexed once in the background.
+const fn m003_book_text() -> &'static str {
+    "ALTER TABLE books ADD COLUMN indexed_at INTEGER;
+     CREATE VIRTUAL TABLE book_text USING fts5(
+       book_id UNINDEXED,
+       section_index UNINDEXED,
+       section_href UNINDEXED,
+       section_title UNINDEXED,
+       title,
+       tokens,
+       raw_text UNINDEXED,
+       tokenize = 'unicode61 remove_diacritics 2'
+     );"
 }
 
 const fn m001_initial_schema() -> &'static str {
