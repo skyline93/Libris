@@ -1,4 +1,4 @@
-import type { FontFamily, MarginSize, ReaderSettings, ThemeName } from "./settings";
+import type { ColumnCount, FontFamily, MarginSize, ReaderSettings, ThemeName } from "./settings";
 import { themeOptions } from "./settings";
 
 interface AppearanceMenuProps {
@@ -15,6 +15,11 @@ const MARGINS: { value: MarginSize; label: string }[] = [
 const FONTS: { value: FontFamily; label: string }[] = [
   { value: "publisher", label: "Publisher" },
   { value: "serif", label: "Serif" },
+];
+
+const COLUMNS: { value: ColumnCount; label: string }[] = [
+  { value: 1, label: "Single" },
+  { value: 2, label: "Double" },
 ];
 
 export function AppearanceMenu({ settings, onChange }: AppearanceMenuProps) {
@@ -109,6 +114,27 @@ export function AppearanceMenu({ settings, onChange }: AppearanceMenuProps) {
               }
               aria-pressed={settings.margins === option.value}
               onClick={() => onChange({ margins: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="appearance__section">
+        <h3 className="appearance__label">Columns</h3>
+        <div className="segmented segmented--fill">
+          {COLUMNS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={
+                settings.columns === option.value
+                  ? "segmented__item segmented__item--active"
+                  : "segmented__item"
+              }
+              aria-pressed={settings.columns === option.value}
+              onClick={() => onChange({ columns: option.value })}
             >
               {option.label}
             </button>
