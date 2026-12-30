@@ -35,6 +35,22 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return (await response.json()) as T;
 }
 
+/** Send a write request whose success carries no body. */
+async function send(path: string, method: "PUT" | "DELETE"): Promise<void> {
+  const response = await fetch(path, {
+    method,
+    headers: { Accept: "application/json", "X-Libris-Request": "1" },
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new ApiError(
+      response.status,
+      body?.error.code ?? "http_error",
+      body?.error.message ?? response.statusText,
+    );
+  }
+}
+
 export interface ClientConfig {
   version: string;
   server_time: number;
@@ -51,10 +67,29 @@ export interface BookSummary {
   title: string;
   sort_title: string;
   authors: string[];
-  status: "none" | "want" | "reading" | "finished";
+  status: ReadingStatus;
   cover_ext: string | null;
   added_at: number;
   last_opened_at: number | null;
+}
+
+export type ReadingStatus = "none" | "want" | "reading" | "finished";
+export type BookSort = "recent" | "title" | "author" | "added";
+
+export interface BookFilters {
+  sort?: BookSort;
+  status?: ReadingStatus;
+  collection?: string;
+  q?: string;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+  book_ids: string[];
 }
 
 export interface TocItem {
@@ -126,8 +161,43 @@ export interface SearchHit {
 export const api = {
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
-  books: () => request<{ books: BookSummary[] }>("/api/books").then((body) => body.books),
+  books: (filters: BookFilters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.sort) params.set("sort", filters.sort);
+    if (filters.status) params.set("status", filters.status);
+    if (filters.collection) params.set("collection", filters.collection);
+    if (filters.q) params.set("q", filters.q);
+    const query = params.toString();
+    return request<{ books: BookSummary[] }>(`/api/books${query ? `?${query}` : ""}`).then(
+      (body) => body.books,
+    );
+  },
   book: (id: string) => request<BookDetail>(`/api/books/${id}`),
+  updateBook: (id: string, patch: { status?: ReadingStatus; title?: string }) =>
+    request<BookSummary>(`/api/books/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  collections: () =>
+    request<{ collections: Collection[] }>("/api/collections").then((body) => body.collections),
+  createCollection: (name: string) =>
+    request<Collection>("/api/collections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  renameCollection: (id: string, name: string) =>
+    request<Collection>(`/api/collections/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  deleteCollection: (id: string) => send(`/api/collections/${id}`, "DELETE"),
+  addToCollection: (collectionId: string, bookId: string) =>
+    send(`/api/collections/${collectionId}/books/${bookId}`, "PUT"),
+  removeFromCollection: (collectionId: string, bookId: string) =>
+    send(`/api/collections/${collectionId}/books/${bookId}`, "DELETE"),
   importBook: (file: File) =>
     request<BookSummary>(`/api/books?filename=${encodeURIComponent(file.name)}`, {
       method: "POST",

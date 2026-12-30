@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, type BookFilters, type ReadingStatus } from "./client";
 
 export function useClientConfig() {
   return useQuery({ queryKey: ["config"], queryFn: api.config });
 }
 
-export function useBooks() {
-  return useQuery({ queryKey: ["books"], queryFn: api.books });
+export function useBooks(filters: BookFilters = {}) {
+  return useQuery({
+    queryKey: ["books", filters],
+    queryFn: () => api.books(filters),
+  });
 }
 
 export function useImportBook() {
@@ -23,6 +26,66 @@ export function useDeleteBook() {
     mutationFn: api.deleteBook,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["books"] }),
   });
+}
+
+export function useUpdateBook() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: ReadingStatus }) =>
+      api.updateBook(id, { status }),
+    onSuccess: (_book, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: ["books"] });
+      void queryClient.invalidateQueries({ queryKey: ["book", id] });
+    },
+  });
+}
+
+export function useCollections() {
+  return useQuery({ queryKey: ["collections"], queryFn: api.collections });
+}
+
+function useCollectionMutation<TVariables>(
+  mutationFn: (variables: TVariables) => Promise<unknown>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["collections"] });
+      void queryClient.invalidateQueries({ queryKey: ["books"] });
+    },
+  });
+}
+
+export function useCreateCollection() {
+  return useCollectionMutation((name: string) => api.createCollection(name));
+}
+
+export function useRenameCollection() {
+  return useCollectionMutation(({ id, name }: { id: string; name: string }) =>
+    api.renameCollection(id, name),
+  );
+}
+
+export function useDeleteCollection() {
+  return useCollectionMutation((id: string) => api.deleteCollection(id));
+}
+
+export function useToggleCollectionBook() {
+  return useCollectionMutation(
+    ({
+      collectionId,
+      bookId,
+      member,
+    }: {
+      collectionId: string;
+      bookId: string;
+      member: boolean;
+    }) =>
+      member
+        ? api.addToCollection(collectionId, bookId)
+        : api.removeFromCollection(collectionId, bookId),
+  );
 }
 
 export function useSearch(query: string) {
