@@ -3,6 +3,8 @@
 export type ThemeName = "paper" | "sepia" | "gray" | "night";
 export type MarginSize = "narrow" | "medium" | "wide";
 export type FontFamily = "publisher" | "serif";
+/** Columns per spread on a wide screen. */
+export type ColumnCount = 1 | 2;
 
 export interface ReaderSettings {
   fontSize: number;
@@ -10,6 +12,7 @@ export interface ReaderSettings {
   theme: ThemeName;
   margins: MarginSize;
   fontFamily: FontFamily;
+  columns: ColumnCount;
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
@@ -18,6 +21,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   theme: "paper",
   margins: "medium",
   fontFamily: "publisher",
+  columns: 2,
 };
 
 const THEMES: Record<ThemeName, { fg: string; bg: string; link: string; label: string }> = {
@@ -45,13 +49,27 @@ export function marginWidth(margins: MarginSize) {
   return MEASURES[margins];
 }
 
+/**
+ * Below this width two columns would be too narrow to read comfortably, so the
+ * reader falls back to one regardless of the preference. It is the point where
+ * each of the two columns in a spread still gets roughly 480px.
+ */
+export const MIN_TWO_COLUMN_WIDTH = 1040;
+
+/** The columns to render at the current stage width. */
+export function resolveColumns(settings: ReaderSettings, width: number): ColumnCount {
+  return settings.columns === 2 && width >= MIN_TWO_COLUMN_WIDTH ? 2 : 1;
+}
+
 export function loadSettings(): ReaderSettings {
   const raw = window.localStorage.getItem(STORAGE_KEY);
   if (!raw) {
     return DEFAULT_SETTINGS;
   }
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<ReaderSettings>) };
+    const saved = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<ReaderSettings>) };
+    // Older saves predate columns, and storage can be edited by hand.
+    return { ...saved, columns: saved.columns === 1 ? 1 : 2 };
   } catch {
     return DEFAULT_SETTINGS;
   }

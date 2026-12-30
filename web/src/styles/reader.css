@@ -128,6 +128,9 @@
 .reader__stage {
   position: absolute;
   inset: 0;
+  /* Keeps the text clear of the chrome bars; the paginator itself has no
+     vertical margins so the columns use the full stage height. */
+  padding: 44px 0 32px;
 }
 
 .reader__stage > foliate-view {

@@ -9,7 +9,8 @@ import type {
   LoadDetail,
   RelocateDetail,
 } from "./foliate-types";
-import { marginWidth, type ReaderSettings, readerCss } from "./settings";
+import { applyLayout, applyStyles, guardRenderer } from "./layout";
+import type { ReaderSettings } from "./settings";
 
 export interface SelectionPoint extends NewAnnotation {
   x: number;
@@ -157,6 +158,15 @@ export function ReaderView({
     element.addEventListener("relocate", handleRelocate);
     element.addEventListener("draw-annotation", drawAnnotation);
 
+    // The column count depends on the stage width; the engine re-renders on
+    // resize itself, but the layout attributes only follow through here.
+    const resize = new ResizeObserver(() => {
+      if (!disposed) {
+        applyLayout(element, callbacks.current.settings);
+      }
+    });
+    resize.observe(element);
+
     const open = async () => {
       try {
         await element.open(blob);
@@ -190,6 +200,7 @@ export function ReaderView({
 
     return () => {
       disposed = true;
+      resize.disconnect();
       element.removeEventListener("load", handleLoad);
       element.removeEventListener("relocate", handleRelocate);
       element.removeEventListener("draw-annotation", drawAnnotation);
@@ -234,51 +245,6 @@ export function ReaderView({
   }, [annotations]);
 
   return <div className="reader__stage" ref={host} />;
-}
-
-function applyStyles(view: FoliateView, settings: ReaderSettings) {
-  view.renderer?.setStyles?.(readerCss(settings));
-}
-
-/**
- * foliate's ResizeObserver can fire while a section is being replaced, leaving
- * the paginator to render against a document without a body. Skip that frame;
- * the next navigation or resize renders normally.
- */
-function guardRenderer(view: FoliateView) {
-  const renderer = view.renderer;
-  const render = renderer?.render;
-  if (!renderer || !render) {
-    return;
-  }
-  renderer.render = () => {
-    try {
-      render.call(renderer);
-    } catch (cause) {
-      console.warn("reader layout skipped", cause);
-    }
-  };
-}
-
-/**
- * Layout attributes make the paginator re-render immediately, so they are only
- * set once a live document exists. Applying them mid-load crashes the engine.
- */
-function applyLayout(view: FoliateView, settings: ReaderSettings): boolean {
-  const renderer = view.renderer;
-  const doc = renderer?.getContents?.()[0]?.doc;
-  if (!renderer || !doc?.body) {
-    return false;
-  }
-  renderer.setAttribute("max-column-count", "1");
-  renderer.setAttribute("max-inline-size", `${marginWidth(settings.margins)}px`);
-  renderer.setAttribute("margin", "56");
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    renderer.removeAttribute("animated");
-  } else {
-    renderer.setAttribute("animated", "");
-  }
-  return true;
 }
 
 function isDrawn(annotation: Annotation): boolean {
