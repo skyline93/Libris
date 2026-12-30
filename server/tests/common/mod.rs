@@ -1,5 +1,8 @@
 //! Shared test helpers: a generated EPUB and a throwaway server state.
 
+// Each test binary compiles this module and uses only part of it.
+#![allow(dead_code)]
+
 use std::io::Write;
 use std::path::PathBuf;
 

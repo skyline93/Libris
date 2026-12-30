@@ -21,7 +21,7 @@ fn progress_router() -> Router<AppState> {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
-        .route("/{id}", get(detail).delete(remove))
+        .route("/{id}", get(detail).patch(update).delete(remove))
         .route("/{id}/file", get(file))
         .route("/{id}/cover", get(cover))
         .nest("/{id}/progress", progress_router())
@@ -33,11 +33,46 @@ struct CreateParams {
     filename: Option<String>,
 }
 
-/// List every book.
-async fn list(State(state): State<AppState>) -> Result<Json<serde_json::Value>> {
+#[derive(Debug, Deserialize)]
+struct ListParams {
+    /// Ordering: recent, title, author or added.
+    sort: Option<String>,
+    /// Reading status to keep.
+    status: Option<String>,
+    /// Collection to keep.
+    collection: Option<String>,
+    /// Text to match against the title and authors.
+    q: Option<String>,
+}
+
+/// List books, filtered and ordered.
+async fn list(
+    State(state): State<AppState>,
+    Query(params): Query<ListParams>,
+) -> Result<Json<serde_json::Value>> {
     let conn = state.db.conn()?;
-    let books = repo::list(&conn)?;
+    let books = repo::list(
+        &conn,
+        &repo::ListQuery {
+            sort: params.sort,
+            status: params.status,
+            collection: params.collection,
+            q: params.q,
+        },
+    )?;
     Ok(Json(serde_json::json!({ "books": books })))
+}
+
+/// Change a book's status or title.
+async fn update(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(patch): Json<repo::BookPatch>,
+) -> Result<Json<repo::BookSummary>> {
+    let conn = state.db.conn()?;
+    repo::update(&conn, &id, &patch)?
+        .map(Json)
+        .ok_or_else(|| AppError::not_found("book not found"))
 }
 
 /// Import an EPUB from the request body.
