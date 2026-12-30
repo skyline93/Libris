@@ -13,6 +13,10 @@ use crate::books::{book_path, cover_path, import, repo};
 use crate::error::{AppError, Result};
 use crate::state::AppState;
 
+fn progress_router() -> Router<AppState> {
+    crate::routes::progress::router()
+}
+
 /// Book routes without their `/api/books` prefix.
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -20,6 +24,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}", get(detail).delete(remove))
         .route("/{id}/file", get(file))
         .route("/{id}/cover", get(cover))
+        .nest("/{id}/progress", progress_router())
 }
 
 #[derive(Debug, Deserialize)]

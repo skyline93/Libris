@@ -3,6 +3,7 @@
 mod books;
 mod config_route;
 mod health;
+pub mod progress;
 
 use axum::Router;
 use axum::routing::get;

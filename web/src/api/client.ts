@@ -75,6 +75,23 @@ export interface BookDetail extends BookSummary {
   section_count: number;
 }
 
+export interface Progress {
+  cfi: string;
+  section_href: string | null;
+  fraction: number;
+  time_spent_sec: number;
+  last_opened_at: number;
+  updated_at: number;
+}
+
+export interface ProgressUpdate {
+  cfi: string;
+  section_href: string | null;
+  fraction: number;
+  time_spent_sec: number;
+  updated_at: number;
+}
+
 export const api = {
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
@@ -95,4 +112,23 @@ export const api = {
       },
     ),
   coverUrl: (id: string) => `/api/books/${id}/cover`,
+  fileUrl: (id: string) => `/api/books/${id}/file`,
+  progress: async (id: string): Promise<Progress | null> => {
+    const response = await fetch(`/api/books/${id}/progress`, {
+      headers: { Accept: "application/json" },
+    });
+    if (response.status === 204) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new ApiError(response.status, "progress_failed", response.statusText);
+    }
+    return (await response.json()) as Progress;
+  },
+  saveProgress: (id: string, update: ProgressUpdate) =>
+    request<Progress>(`/api/books/${id}/progress`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(update),
+    }),
 };

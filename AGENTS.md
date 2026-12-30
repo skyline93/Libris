@@ -21,6 +21,10 @@ EPUB books in the browser.
 - `server/` — axum HTTP server, SQLite via rusqlite, migrations under
   `server/src/db/migrate.rs`.
 - `web/` — Vite, React, react-router, TanStack Query, zustand, Biome.
+  The reader lives in `web/src/reader/`; `FoliateView` is the only file that
+  talks to the engine directly.
+- `vendor/foliate-js` — the reading engine, pinned as a git submodule. Clone
+  with `--recurse-submodules` and bump the pin deliberately.
 - `docs/` — public project documentation only. Design and process documents go
   in `docs/decisions/`, which is not tracked.
 

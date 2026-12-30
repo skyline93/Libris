@@ -2,6 +2,7 @@
 
 pub mod epub_meta;
 pub mod import;
+pub mod progress;
 pub mod repo;
 
 use std::path::{Path, PathBuf};

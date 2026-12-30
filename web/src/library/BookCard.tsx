@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { api, type BookSummary } from "../api/client";
 
 interface BookCardProps {
@@ -9,19 +10,21 @@ export function BookCard({ book, onDelete }: BookCardProps) {
   return (
     <figure className="book">
       <div className="book__cover">
-        {book.cover_ext ? (
-          <img
-            className="book__image"
-            src={api.coverUrl(book.id)}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <div className="book__cover--empty" aria-hidden="true">
-            <span>{book.title.slice(0, 1)}</span>
-          </div>
-        )}
+        <Link to={`/book/${book.id}`} className="book__link" aria-label={`Read ${book.title}`}>
+          {book.cover_ext ? (
+            <img
+              className="book__image"
+              src={api.coverUrl(book.id)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <div className="book__cover--empty" aria-hidden="true">
+              <span>{book.title.slice(0, 1)}</span>
+            </div>
+          )}
+        </Link>
         <button
           type="button"
           className="book__remove"

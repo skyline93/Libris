@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "libris",
+      "runtimeExecutable": "cargo",
+      "runtimeArgs": ["run", "-q", "--release"],
+      "port": 8080
+    }
+  ]
+}

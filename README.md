@@ -18,16 +18,15 @@ metadata, reading progress and annotations live in an SQLite database and a
 book directory on your own machine. The web client renders EPUB books in the
 browser and keeps working offline for books you have cached.
 
-The interface follows Apple Books, and the reading engine is
-[foliate-js](https://github.com/johnfactotum/foliate-js).
+The interface follows Apple Books.
 
-What works today is the project skeleton: the server serves a health endpoint,
-a client configuration endpoint and the (currently empty) library listing from
-a migrated SQLite database, and the web client shows the library, notes and
-settings pages.
+What works today: importing EPUB files into a server-owned library (streamed
+upload, SHA-256 deduplication, metadata, cover and table of contents), and a
+reader that paginates the book with its table of contents, appearance settings
+and saved reading progress.
 
-Planned, in order: EPUB import, the reader, annotations, search, offline
-reading and writing, then optional AI assistance and a notes export.
+Planned, in order: annotations, search, offline reading and writing, then
+optional AI assistance and a notes export.
 
 Architecture notes, design decisions and reference material are kept in
 `docs/decisions/`, which is not tracked in this repository.
@@ -38,10 +37,13 @@ Requirements: a recent Rust toolchain (see `rust-version` in `Cargo.toml`) and,
 for the web client, Node.js 22 or later with pnpm.
 
 ```sh
-git clone git@github.com:skyline93/Libris.git
+git clone --recurse-submodules git@github.com:skyline93/Libris.git
 cd Libris
 pnpm --dir web install
 ```
+
+The reading engine, [foliate-js](https://github.com/johnfactotum/foliate-js), is
+pinned as a git submodule under `vendor/foliate-js`.
 
 ## Usage
 
