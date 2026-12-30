@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
 import { useClientConfig } from "../api/queries";
 import { AppearanceMenu } from "./AppearanceMenu";
@@ -17,6 +17,9 @@ import { useProgressSaver } from "./useProgressSaver";
 
 export function ReaderPage() {
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
+  // A search result opens the book at its chapter instead of the saved position.
+  const section = params.get("section");
   const config = useClientConfig();
   const book = useQuery({ queryKey: ["book", id], queryFn: () => api.book(id) });
   const progress = useQuery({ queryKey: ["progress", id], queryFn: () => api.progress(id) });
@@ -130,7 +133,7 @@ export function ReaderPage() {
   const onRelocate = (detail: RelocateDetail) => {
     setCurrentCfi(detail.cfi);
     setLocation({
-      fraction: detail.fraction,
+      fraction: detail.fraction ?? 0,
       label: labelOf(detail.tocItem?.label),
       href: detail.tocItem?.href ?? null,
     });
@@ -256,7 +259,7 @@ export function ReaderPage() {
         {ready && file.data && (
           <ReaderView
             blob={file.data}
-            initialCfi={progress.data?.cfi ?? null}
+            initialTarget={section ?? progress.data?.cfi ?? null}
             settings={settings}
             annotations={annotations}
             onRelocate={onRelocate}

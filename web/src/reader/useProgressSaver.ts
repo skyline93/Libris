@@ -50,7 +50,9 @@ export function useProgressSaver(bookId: string, clockOffsetMs: () => number) {
 
   const record = useCallback(
     (detail: RelocateDetail) => {
-      if (!detail.cfi) {
+      // The engine reports a null fraction before it has measured the book;
+      // saving that would overwrite real progress with an unusable record.
+      if (!detail.cfi || detail.fraction === null || !Number.isFinite(detail.fraction)) {
         return;
       }
       pending.current = {

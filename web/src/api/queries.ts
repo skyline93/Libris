@@ -24,3 +24,11 @@ export function useDeleteBook() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["books"] }),
   });
 }
+
+export function useSearch(query: string) {
+  return useQuery({
+    queryKey: ["search", query],
+    queryFn: () => api.search(query),
+    enabled: query.length > 0,
+  });
+}

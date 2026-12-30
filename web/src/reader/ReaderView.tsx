@@ -18,7 +18,8 @@ export interface SelectionPoint extends NewAnnotation {
 
 interface ReaderViewProps {
   blob: File;
-  initialCfi: string | null;
+  /** Where to open: a CFI, a section href, or null for the start of the book. */
+  initialTarget: string | null;
   settings: ReaderSettings;
   annotations: Annotation[];
   onRelocate: (detail: RelocateDetail) => void;
@@ -29,7 +30,7 @@ interface ReaderViewProps {
 
 export function ReaderView({
   blob,
-  initialCfi,
+  initialTarget,
   settings,
   annotations,
   onRelocate,
@@ -122,7 +123,7 @@ export function ReaderView({
         }
         element.renderer?.setStyles?.(readerCss(callbacks.current.settings));
         // foliate-js only renders after the first navigation.
-        await element.goTo(initialCfi ?? 0).catch(() => element.goTo(0).catch(() => undefined));
+        await element.goTo(initialTarget ?? 0).catch(() => element.goTo(0).catch(() => undefined));
         callbacks.current.onReady(element);
         for (const annotation of callbacks.current.annotations.filter(isDrawn)) {
           await element.addAnnotation({ value: annotation.cfi, color: annotation.color });
@@ -146,7 +147,7 @@ export function ReaderView({
       element.remove();
       view.current = null;
     };
-  }, [blob, initialCfi]);
+  }, [blob, initialTarget]);
 
   useEffect(() => {
     const element = view.current;

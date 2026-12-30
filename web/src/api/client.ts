@@ -112,6 +112,17 @@ export interface Annotation {
   deleted_at: number | null;
 }
 
+export interface SearchHit {
+  book_id: string;
+  book_title: string;
+  book_authors: string[];
+  cover_ext: string | null;
+  section_index: number;
+  section_href: string;
+  section_title: string;
+  snippet: string;
+}
+
 export const api = {
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
@@ -166,6 +177,10 @@ export const api = {
     }),
   exportUrl: (bookId: string, format: "markdown" | "json") =>
     `/api/books/${bookId}/export?format=${format}`,
+  search: (query: string) =>
+    request<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(query)}&limit=30`).then(
+      (body) => body.hits,
+    ),
   saveProgress: (id: string, update: ProgressUpdate) =>
     request<Progress>(`/api/books/${id}/progress`, {
       method: "PUT",

@@ -25,6 +25,8 @@ uuid = { version = "1.26.1", features = ["v7"] }
 zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
 futures-util = "0.3.34"
 tokio-util = { version = "0.7.20", features = ["io"] }
+jieba-rs = "0.12"
+quick-xml = "0.42"
 
 [lints]
 workspace = true

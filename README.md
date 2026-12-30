@@ -23,11 +23,12 @@ The interface follows Apple Books.
 What works today: importing EPUB files into a server-owned library (streamed
 upload, SHA-256 deduplication, metadata, cover and table of contents), a reader
 that paginates the book with its table of contents, appearance settings and
-saved reading progress, and annotations — bookmarks, five-colour highlights and
-notes, with Markdown or JSON export.
+saved reading progress, annotations — bookmarks, five-colour highlights and
+notes, with Markdown or JSON export — and cross-book full-text search that jumps
+to the matching chapter.
 
-Planned, in order: full-text search, offline reading and writing, then optional
-AI assistance and a notes library export.
+Planned, in order: offline reading and writing, then optional AI assistance and
+a notes library export.
 
 Architecture notes, design decisions and reference material are kept in
 `docs/decisions/`, which is not tracked in this repository.

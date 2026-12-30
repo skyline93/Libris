@@ -44,7 +44,7 @@ const NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
 const CHAPTER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head>
-<body><p>It was a dark and stormy night.</p></body></html>"#;
+<body><p>It was a dark and stormy night.</p><p>这是一个风暴之夜。</p></body></html>"#;
 
 /// Build a minimal but valid EPUB 3 file.
 pub fn fixture_epub() -> Vec<u8> {

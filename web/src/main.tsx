@@ -5,6 +5,7 @@ import { RouterProvider } from "react-router";
 import { router } from "./router";
 import "./styles/tokens.css";
 import "./styles/global.css";
+import "./styles/search.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

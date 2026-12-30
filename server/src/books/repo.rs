@@ -210,6 +210,35 @@ pub fn soft_delete(conn: &Connection, id: &str) -> Result<bool> {
     Ok(changed > 0)
 }
 
+/// Record that a book's chapters are in the search index.
+///
+/// # Errors
+///
+/// Returns an error when the update fails.
+pub fn mark_indexed(conn: &Connection, id: &str) -> Result<()> {
+    let now = crate::state::now_ms();
+    conn.execute(
+        "UPDATE books SET indexed_at = ?2 WHERE id = ?1",
+        params![id, now],
+    )?;
+    Ok(())
+}
+
+/// Ids and hashes of live books that were never indexed for search.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub fn unindexed_books(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, file_hash FROM books
+         WHERE deleted_at IS NULL AND indexed_at IS NULL
+         ORDER BY added_at",
+    )?;
+    let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 fn map_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<BookSummary> {
     let authors: String = row.get(3)?;
     Ok(BookSummary {
