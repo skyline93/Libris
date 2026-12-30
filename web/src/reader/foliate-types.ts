@@ -34,7 +34,8 @@ export interface LoadDetail {
 
 export interface RelocateDetail {
   cfi: string;
-  fraction: number;
+  /** Whole-book fraction; the engine can report null before it measures the book. */
+  fraction: number | null;
   tocItem?: { label?: string | Record<string, string>; href?: string };
   pageItem?: { label?: string };
   index?: number;
