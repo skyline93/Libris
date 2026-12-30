@@ -1,0 +1,62 @@
+# AGENTS.md
+
+Instructions for AI agents working in this repository.
+
+## Rules
+
+Read and follow both rule files before changing anything:
+
+- `.agents/rules/general.md` — project-agnostic development rules
+- `.agents/rules/project.md` — documentation layout for this repository
+
+`.claude` is a symlink to `.agents`, and `CLAUDE.md` symlinks to this file, so
+Claude-based tools read the same rules.
+
+## Project
+
+Libris is a self-hosted, local-first ebook reader. A Rust server owns the data
+(SQLite plus a book directory on disk) and serves a React web client that renders
+EPUB books in the browser.
+
+- `server/` — axum HTTP server, SQLite via rusqlite, migrations under
+  `server/src/db/migrate.rs`.
+- `web/` — Vite, React, react-router, TanStack Query, zustand, Biome.
+- `docs/` — public project documentation only. Design and process documents go
+  in `docs/decisions/`, which is not tracked.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Format | `cargo fmt --all` |
+| Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
+| Test server | `cargo test --workspace` |
+| Run server | `cargo run` |
+| Install web deps | `pnpm --dir web install` |
+| Web lint | `pnpm --dir web lint` |
+| Web typecheck | `pnpm --dir web typecheck` |
+| Web test | `pnpm --dir web test` |
+| Web dev server | `pnpm --dir web dev` |
+| Web build | `pnpm --dir web build` |
+
+The server serves `web/dist` at `/` and the JSON API under `/api`.
+
+## Working agreement
+
+- Branch from `main`, open a pull request, and let CI decide when it is ready.
+- Commit messages follow Conventional Commits; commits and pull request titles
+  are checked by commitlint in CI.
+- Keep the server a single binary and avoid new layers unless they earn their
+  place. Prefer an established crate or package over a home-grown module.
+- Dependencies must be permissively licensed (MIT, Apache-2.0, BSD, ISC, Zlib).
+  No GPL, AGPL, LGPL or MPL dependencies.
+- The client owns rendering and interaction; the server is the source of truth
+  for books, metadata, annotations and progress.
+- Never add telemetry or calls to third-party services.
+
+## Design references
+
+The design documents under `docs/decisions/` describe the target architecture:
+Rust server, web client, EPUB-only in v1, offline read and write, UI aligned
+with Apple Books. Consult them before implementing a feature; update them when a
+decision changes.
