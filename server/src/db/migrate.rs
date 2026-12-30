@@ -10,7 +10,11 @@ use crate::error::Result;
 #[allow(clippy::cast_possible_wrap)]
 pub const LATEST: i64 = MIGRATIONS.len() as i64;
 
-const MIGRATIONS: &[&str] = &[m001_initial_schema()];
+const MIGRATIONS: &[&str] = &[m001_initial_schema(), m002_book_section_count()];
+
+const fn m002_book_section_count() -> &'static str {
+    "ALTER TABLE books ADD COLUMN section_count INTEGER NOT NULL DEFAULT 0;"
+}
 
 const fn m001_initial_schema() -> &'static str {
     "CREATE TABLE books (

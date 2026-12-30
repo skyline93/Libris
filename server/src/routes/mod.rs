@@ -16,10 +16,13 @@ pub fn router(state: AppState) -> Router {
     let index = state.config.web_dir.join("index.html");
     let static_files = ServeDir::new(&state.config.web_dir).fallback(ServeFile::new(&index));
 
+    let api = Router::new()
+        .route("/health", get(health::health))
+        .route("/config", get(config_route::config))
+        .nest("/books", books::router());
+
     Router::new()
-        .route("/api/health", get(health::health))
-        .route("/api/config", get(config_route::config))
-        .route("/api/books", get(books::list))
+        .nest("/api", api)
         .fallback_service(static_files)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
