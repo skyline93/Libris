@@ -36,17 +36,29 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 }
 
 /** Send a write request whose success carries no body. */
-async function send(path: string, method: "PUT" | "DELETE"): Promise<void> {
+async function send(
+  path: string,
+  method: "POST" | "PUT" | "DELETE",
+  body?: unknown,
+): Promise<void> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "X-Libris-Request": "1",
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
   const response = await fetch(path, {
     method,
-    headers: { Accept: "application/json", "X-Libris-Request": "1" },
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    const error = (await response.json().catch(() => null)) as ApiErrorBody | null;
     throw new ApiError(
       response.status,
-      body?.error.code ?? "http_error",
-      body?.error.message ?? response.statusText,
+      error?.error.code ?? "http_error",
+      error?.error.message ?? response.statusText,
     );
   }
 }
@@ -158,6 +170,28 @@ export interface SearchHit {
   snippet: string;
 }
 
+export interface ReadingSession {
+  id: string;
+  book_id: string;
+  day: string;
+  seconds: number;
+}
+
+export interface ReadingStatsDay {
+  day: string;
+  seconds: number;
+}
+
+export interface ReadingStats {
+  days: ReadingStatsDay[];
+  total_seconds: number;
+}
+
+export interface UserSettings {
+  daily_goal_minutes: number;
+  updated_at: number;
+}
+
 export const api = {
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
@@ -251,6 +285,15 @@ export const api = {
     request<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(query)}&limit=30`).then(
       (body) => body.hits,
     ),
+  settings: () => request<UserSettings>("/api/settings"),
+  saveSettings: (dailyGoalMinutes: number) =>
+    request<UserSettings>("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ daily_goal_minutes: dailyGoalMinutes }),
+    }),
+  stats: (from: string, to: string) => request<ReadingStats>(`/api/stats?from=${from}&to=${to}`),
+  saveSession: (session: ReadingSession) => send("/api/reading-sessions", "POST", session),
   saveProgress: (id: string, update: ProgressUpdate) =>
     request<Progress>(`/api/books/${id}/progress`, {
       method: "PUT",
