@@ -19,6 +19,19 @@ export interface FoliateRenderer extends HTMLElement {
   goTo?: (target: unknown) => Promise<void>;
 }
 
+export interface DrawAnnotationDetail {
+  // The draw helpers expect typed options; the engine passes them through.
+  // biome-ignore lint/suspicious/noExplicitAny: foliate's overloads differ per helper
+  draw: (draw: (rects: DOMRectList, options?: any) => SVGElement, options?: any) => void;
+  annotation: { value: string; color?: string | null };
+  range: Range;
+}
+
+export interface LoadDetail {
+  doc: Document;
+  index: number;
+}
+
 export interface RelocateDetail {
   cfi: string;
   fraction: number;
@@ -35,6 +48,12 @@ export interface FoliateView extends HTMLElement {
   goTo(target: string | number): Promise<void>;
   goToFraction(fraction: number): Promise<void>;
   next(distance?: number): Promise<void>;
+  getCFI(index: number, range: Range): string;
+  addAnnotation(
+    annotation: { value: string; color?: string | null },
+    remove?: boolean,
+  ): Promise<unknown>;
+  deleteAnnotation(annotation: { value: string }): Promise<unknown>;
   prev(distance?: number): Promise<void>;
   goLeft?: () => Promise<void>;
   goRight?: () => Promise<void>;

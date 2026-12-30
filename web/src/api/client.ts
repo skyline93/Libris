@@ -92,6 +92,26 @@ export interface ProgressUpdate {
   updated_at: number;
 }
 
+export type AnnotationKind = "bookmark" | "highlight";
+export type HighlightColor = "yellow" | "green" | "blue" | "pink" | "purple" | "underline";
+
+export interface Annotation {
+  id: string;
+  book_id: string;
+  kind: AnnotationKind;
+  color: HighlightColor | null;
+  cfi: string;
+  section_href: string | null;
+  fraction: number;
+  text: string;
+  prefix: string | null;
+  suffix: string | null;
+  note: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
 export const api = {
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
@@ -125,6 +145,27 @@ export const api = {
     }
     return (await response.json()) as Progress;
   },
+  annotations: (bookId: string) =>
+    request<{ annotations: Annotation[] }>(`/api/books/${bookId}/annotations`).then(
+      (body) => body.annotations,
+    ),
+  saveAnnotation: (annotation: Annotation) =>
+    request<Annotation>(`/api/annotations/${annotation.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(annotation),
+    }),
+  deleteAnnotation: (id: string) =>
+    fetch(`/api/annotations/${id}`, {
+      method: "DELETE",
+      headers: { "X-Libris-Request": "1" },
+    }).then((response) => {
+      if (!response.ok && response.status !== 404) {
+        throw new ApiError(response.status, "delete_failed", response.statusText);
+      }
+    }),
+  exportUrl: (bookId: string, format: "markdown" | "json") =>
+    `/api/books/${bookId}/export?format=${format}`,
   saveProgress: (id: string, update: ProgressUpdate) =>
     request<Progress>(`/api/books/${id}/progress`, {
       method: "PUT",
