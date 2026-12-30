@@ -15,11 +15,11 @@
 
 Libris 是个人使用的电子书书库与阅读器。数据由服务端掌握：书籍、元数据、阅读进度与标注都保存在自己机器上的 SQLite 数据库与书籍目录里。Web 客户端在浏览器中渲染 EPUB，已缓存的书可离线阅读。
 
-界面参照 Apple 图书，阅读引擎是 [foliate-js](https://github.com/johnfactotum/foliate-js)。
+界面参照 Apple 图书。
 
-目前完成的是工程骨架：服务端提供健康检查、客户端配置与（暂时为空的）书库列表接口，数据来自已迁移的 SQLite；Web 客户端有书库、笔记与设置三个页面。
+目前可用的功能：把 EPUB 导入服务端书库（流式上传、按 SHA-256 去重、抽取元数据、封面与目录），以及在阅读器中分页阅读，支持目录、外观设置与阅读进度保存。
 
-后续按顺序实现：EPUB 导入、阅读器、标注、检索、离线读写，最后是可选的 AI 辅助与笔记导出。
+后续按顺序实现：标注、检索、离线读写，最后是可选的 AI 辅助与笔记导出。
 
 架构说明、设计方案与调研资料放在 `docs/decisions/`，该目录不进仓库。
 
@@ -28,10 +28,12 @@ Libris 是个人使用的电子书书库与阅读器。数据由服务端掌握�
 需要较新的 Rust 工具链（版本见 `Cargo.toml` 的 `rust-version`），以及 Node.js 22 或更新版本和 pnpm。
 
 ```sh
-git clone git@github.com:skyline93/Libris.git
+git clone --recurse-submodules git@github.com:skyline93/Libris.git
 cd Libris
 pnpm --dir web install
 ```
+
+阅读引擎 [foliate-js](https://github.com/johnfactotum/foliate-js) 以 git 子模块形式固定在 `vendor/foliate-js`。
 
 ## 使用
 
