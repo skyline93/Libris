@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import { api } from "../api/client";
 import { localDay } from "../lib/date";
+import { recordReadingSession, saveProgress } from "../store/mutations";
 import type { RelocateDetail } from "./foliate-types";
 
 interface PendingSave {
@@ -15,8 +15,9 @@ interface PendingSave {
  * Relocation events arrive many times per page turn, so writes are coalesced
  * and timed; reading time is added in whole seconds capped at two minutes per
  * save, which keeps a tab left open overnight from inflating the count.
+ * Saves go through the offline queue, which merges repeated progress updates.
  */
-export function useProgressSaver(bookId: string, clockOffsetMs: () => number) {
+export function useProgressSaver(bookId: string) {
   const pending = useRef<PendingSave | null>(null);
   const timer = useRef<number | null>(null);
   const lastSavedAt = useRef<number>(Date.now());
@@ -36,33 +37,24 @@ export function useProgressSaver(bookId: string, clockOffsetMs: () => number) {
     const seconds = Math.min(120, Math.max(0, Math.round((now - lastSavedAt.current) / 1000)));
     lastSavedAt.current = now;
 
-    void api
-      .saveProgress(bookId, {
-        cfi: save.cfi,
-        section_href: save.sectionHref,
-        fraction: save.fraction,
-        time_spent_sec: seconds,
-        updated_at: Math.round(now + clockOffsetMs()),
-      })
-      .catch((error: unknown) => {
-        console.warn("progress save failed", error);
-      });
+    void saveProgress(bookId, {
+      cfi: save.cfi,
+      section_href: save.sectionHref,
+      fraction: save.fraction,
+      time_spent_sec: seconds,
+    });
 
     // Daily statistics count the same reading time; the session id makes a
     // retry harmless.
     if (seconds > 0) {
-      void api
-        .saveSession({
-          id: crypto.randomUUID(),
-          book_id: bookId,
-          day: localDay(),
-          seconds,
-        })
-        .catch((error: unknown) => {
-          console.warn("reading session save failed", error);
-        });
+      void recordReadingSession({
+        id: crypto.randomUUID(),
+        book_id: bookId,
+        day: localDay(),
+        seconds,
+      });
     }
-  }, [bookId, clockOffsetMs]);
+  }, [bookId]);
 
   const record = useCallback(
     (detail: RelocateDetail) => {

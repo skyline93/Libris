@@ -1,28 +1,31 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
-import { useClientConfig } from "../api/queries";
+import { nextTimestamp } from "../store/clock";
+import { deleteAnnotation, saveAnnotation } from "../store/mutations";
+import { pushNotice } from "../store/notices";
+import { pinBook, unpinBook, useIsPinned } from "../store/pins";
 import { buildAnnotation, buildBookmark } from "./annotations";
 import type { FoliateView, RelocateDetail } from "./foliate-types";
 import { NotesDrawer } from "./NotesDrawer";
 import { ReaderChrome } from "./ReaderChrome";
 import { ReaderView, type SelectionPoint } from "./ReaderView";
 import { SelectionPopover } from "./SelectionPopover";
-import { loadSettings, type ReaderSettings, saveSettings, themeColors } from "./settings";
+import { themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
 import { flattenToc, labelOf } from "./toc";
 import { useChromeIdle } from "./useChromeIdle";
 import { useProgressSaver } from "./useProgressSaver";
 import { useReaderKeys } from "./useReaderKeys";
+import { useReaderSettings } from "./useReaderSettings";
 
 export function ReaderPage() {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
   // A search result opens the book at its chapter instead of the saved position.
   const section = params.get("section");
-  const config = useClientConfig();
   const book = useQuery({ queryKey: ["book", id], queryFn: () => api.book(id) });
   const progress = useQuery({ queryKey: ["progress", id], queryFn: () => api.progress(id) });
   const annotationsQuery = useQuery({
@@ -32,19 +35,31 @@ export function ReaderPage() {
   const file = useQuery({
     queryKey: ["file", id],
     queryFn: async () => {
-      const response = await fetch(api.fileUrl(id));
+      let response: Response;
+      try {
+        response = await fetch(api.fileUrl(id));
+      } catch {
+        throw new Error("This book isn’t available offline.");
+      }
       if (!response.ok) {
+        if (response.status === 503 || response.headers.get("X-Libris-Offline") === "1") {
+          throw new Error(
+            "This book isn’t available offline. Connect to the internet or pin it first.",
+          );
+        }
         throw new Error("book file is unavailable");
       }
       const blob = await response.blob();
       // foliate-js inspects the file name to tell formats apart.
       return new File([blob], `${id}.epub`, { type: "application/epub+zip" });
     },
+    retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 30 * 60 * 1000,
   });
 
-  const [settings, setSettingsState] = useState<ReaderSettings>(loadSettings);
+  const { settings, patchSettings } = useReaderSettings(book.data?.reader_overrides);
+
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -62,33 +77,12 @@ export function ReaderPage() {
   const [currentCfi, setCurrentCfi] = useState<string | null>(null);
   const view = useRef<FoliateView | null>(null);
   const [toc, setToc] = useState<ReturnType<typeof flattenToc>>([]);
-
-  // The offset is fixed when the config arrives; recomputing it later would
-  // drift by the time spent reading and make fresh saves look stale.
-  const clockOffset = useRef(0);
-  useEffect(() => {
-    if (config.data) {
-      clockOffset.current = config.data.server_time - Date.now();
-    }
-  }, [config.data]);
-  const saver = useProgressSaver(id, () => clockOffset.current);
+  const saver = useProgressSaver(id);
+  const pinned = useIsPinned(id);
 
   useEffect(() => {
     document.title = `${book.data?.title ?? "Reading"} — Libris`;
   }, [book.data?.title]);
-
-  const queryClient = useQueryClient();
-  const invalidateAnnotations = () =>
-    queryClient.invalidateQueries({ queryKey: ["annotations", id] });
-
-  const saveAnnotation = useMutation({
-    mutationFn: api.saveAnnotation,
-    onSuccess: () => invalidateAnnotations(),
-  });
-  const deleteAnnotation = useMutation({
-    mutationFn: api.deleteAnnotation,
-    onSuccess: () => invalidateAnnotations(),
-  });
 
   const annotations = annotationsQuery.data ?? [];
   const bookmarkHere = currentCfi
@@ -99,7 +93,7 @@ export function ReaderPage() {
     if (!selection) {
       return;
     }
-    saveAnnotation.mutate(buildAnnotation(id, color, selection, note, clockOffset.current));
+    void saveAnnotation(buildAnnotation(id, color, selection, note, nextTimestamp()));
     setSelection(null);
     window.getSelection()?.removeAllRanges();
   };
@@ -109,17 +103,17 @@ export function ReaderPage() {
       return;
     }
     if (bookmarkHere) {
-      deleteAnnotation.mutate(bookmarkHere.id);
+      void deleteAnnotation(bookmarkHere);
       return;
     }
-    saveAnnotation.mutate(
+    void saveAnnotation(
       buildBookmark(
         id,
         currentCfi,
         location.label,
         location.href,
         location.fraction,
-        clockOffset.current,
+        nextTimestamp(),
       ),
     );
   };
@@ -128,12 +122,16 @@ export function ReaderPage() {
     window.open(api.exportUrl(id, format), "_blank", "noopener");
   };
 
-  const patchSettings = (patch: Partial<ReaderSettings>) => {
-    setSettingsState((current) => {
-      const next = { ...current, ...patch };
-      saveSettings(next);
-      return next;
-    });
+  const togglePin = async () => {
+    try {
+      if (pinned) {
+        await unpinBook(id);
+      } else if (book.data) {
+        await pinBook(book.data);
+      }
+    } catch (cause) {
+      pushNotice(cause instanceof Error ? cause.message : "Couldn’t update the offline pin.");
+    }
   };
 
   const onRelocate = (detail: RelocateDetail) => {
@@ -163,11 +161,12 @@ export function ReaderPage() {
 
   const theme = themeColors(settings.theme);
   const percent = Math.round(location.fraction * 100);
+  const fileError = file.error instanceof Error ? file.error.message : null;
 
-  if (book.isError || file.isError) {
+  if ((book.isError && !book.data) || file.isError) {
     return (
       <div className="reader reader--message">
-        <p>{error ?? "Could not open this book."}</p>
+        <p>{error ?? fileError ?? "Could not open this book."}</p>
         <Link className="button" to={`/books/${id}`}>
           Back to Book
         </Link>
@@ -196,12 +195,14 @@ export function ReaderPage() {
         fraction={location.fraction}
         percent={percent}
         bookmarked={Boolean(bookmarkHere)}
+        pinned={pinned}
         settings={settings}
         appearanceOpen={appearanceOpen}
         tocOpen={showToc}
         notesOpen={showNotes}
         theme={theme}
         onToggleBookmark={toggleBookmark}
+        onTogglePin={() => void togglePin()}
         onToggleToc={() => {
           setShowToc((open) => !open);
           setShowNotes(false);
@@ -265,7 +266,7 @@ export function ReaderPage() {
               void view.current?.goTo(annotation.cfi);
               setShowNotes(false);
             }}
-            onDelete={(annotation) => deleteAnnotation.mutate(annotation.id)}
+            onDelete={(annotation) => void deleteAnnotation(annotation)}
             onExport={exportAnnotations}
             onClose={() => setShowNotes(false)}
           />

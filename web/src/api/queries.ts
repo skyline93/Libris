@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type BookFilters, type ReadingStatus } from "./client";
+import type { ReaderSettings } from "../reader/settings";
+import { patchBook, saveUserSettings } from "../store/mutations";
+import { unpinBook } from "../store/pins";
+import { api, type BookFilters, type ReadingStatus, type UserSettings } from "./client";
 
 export function useClientConfig() {
   return useQuery({ queryKey: ["config"], queryFn: api.config });
@@ -40,19 +43,17 @@ export function useDeleteBook() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: api.deleteBook,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["books"] }),
+    onSuccess: (_data, id) => {
+      void queryClient.invalidateQueries({ queryKey: ["books"] });
+      void unpinBook(id);
+    },
   });
 }
 
 export function useUpdateBook() {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: ReadingStatus }) =>
-      api.updateBook(id, { status }),
-    onSuccess: (_book, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ["books"] });
-      void queryClient.invalidateQueries({ queryKey: ["book", id] });
-    },
+      patchBook(id, { status }),
   });
 }
 
@@ -119,10 +120,10 @@ export function useSettings() {
 export function useSaveSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: api.saveSettings,
-    onSuccess: (settings) => {
-      queryClient.setQueryData(["settings"], settings);
-      void queryClient.invalidateQueries({ queryKey: ["stats"] });
+    mutationFn: (dailyGoalMinutes: number) => {
+      const current = queryClient.getQueryData<UserSettings>(["settings"]);
+      const reader = (current?.reader ?? null) as unknown as ReaderSettings | null;
+      return saveUserSettings({ daily_goal_minutes: dailyGoalMinutes, reader });
     },
   });
 }

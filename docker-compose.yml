@@ -1,0 +1,35 @@
+services:
+  libris:
+    build: .
+    image: libris:latest
+    restart: unless-stopped
+    environment:
+      LIBRIS_DATA_DIR: /data
+      LIBRIS_WEB_DIR: /app/web/dist
+      LIBRIS_BIND: 0.0.0.0:8080
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - libris-data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - libris
+    environment:
+      LIBRIS_DOMAIN: ${LIBRIS_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  libris-data:
+  caddy-data:
+  caddy-config:

@@ -36,6 +36,42 @@ const MEASURES: Record<MarginSize, number> = { narrow: 720, medium: 640, wide: 5
 
 const STORAGE_KEY = "libris.reader.settings";
 
+const THEME_NAMES: ThemeName[] = ["paper", "sepia", "gray", "night"];
+const MARGIN_SIZES: MarginSize[] = ["narrow", "medium", "wide"];
+const FONT_FAMILIES: FontFamily[] = ["publisher", "serif"];
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Merge valid reader settings from an untrusted source over `base`. */
+export function mergeReaderSettings(base: ReaderSettings, value: unknown): ReaderSettings {
+  if (!value || typeof value !== "object") {
+    return base;
+  }
+  const raw = value as Partial<ReaderSettings>;
+  const next: ReaderSettings = { ...base };
+  if (typeof raw.fontSize === "number" && Number.isFinite(raw.fontSize)) {
+    next.fontSize = clamp(Math.round(raw.fontSize), 12, 32);
+  }
+  if (typeof raw.lineHeight === "number" && Number.isFinite(raw.lineHeight)) {
+    next.lineHeight = clamp(Number(raw.lineHeight.toFixed(1)), 1.2, 2.4);
+  }
+  if (raw.theme && THEME_NAMES.includes(raw.theme)) {
+    next.theme = raw.theme;
+  }
+  if (raw.margins && MARGIN_SIZES.includes(raw.margins)) {
+    next.margins = raw.margins;
+  }
+  if (raw.fontFamily && FONT_FAMILIES.includes(raw.fontFamily)) {
+    next.fontFamily = raw.fontFamily;
+  }
+  if (raw.columns === 1 || raw.columns === 2) {
+    next.columns = raw.columns;
+  }
+  return next;
+}
+
 export function themeColors(theme: ThemeName) {
   return THEMES[theme];
 }
@@ -67,9 +103,8 @@ export function loadSettings(): ReaderSettings {
     return DEFAULT_SETTINGS;
   }
   try {
-    const saved = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<ReaderSettings>) };
     // Older saves predate columns, and storage can be edited by hand.
-    return { ...saved, columns: saved.columns === 1 ? 1 : 2 };
+    return mergeReaderSettings(DEFAULT_SETTINGS, JSON.parse(raw) as unknown);
   } catch {
     return DEFAULT_SETTINGS;
   }

@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
-use crate::state::now_ms;
+use crate::state::{corrected_timestamp, now_ms};
 
 /// One annotation stored for a book.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,14 +92,21 @@ pub fn upsert(conn: &Connection, mut annotation: Annotation) -> Result<Outcome> 
     validate(&annotation)?;
     ensure_book(conn, &annotation.book_id)?;
 
+    let now = now_ms();
+    annotation.updated_at = corrected_timestamp(annotation.updated_at, now);
+    if annotation.created_at <= 0 {
+        annotation.created_at = now;
+    } else {
+        annotation.created_at = corrected_timestamp(annotation.created_at, now);
+    }
+    if let Some(deleted_at) = annotation.deleted_at {
+        annotation.deleted_at = Some(corrected_timestamp(deleted_at, now));
+    }
+
     if let Some(current) = get(conn, &annotation.id)?
         && annotation.updated_at < current.updated_at
     {
         return Ok(Outcome::Stale(current));
-    }
-
-    if annotation.created_at <= 0 {
-        annotation.created_at = now_ms();
     }
 
     conn.execute(

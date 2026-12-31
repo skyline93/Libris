@@ -6,7 +6,9 @@ use axum::body::Body;
 use common::{fixture_epub, state};
 use libris_server::books::annotations::{self, Annotation, Outcome};
 use libris_server::books::export::{self, Format};
-use libris_server::books::{import, repo};
+use libris_server::books::import;
+use libris_server::books::repo;
+use libris_server::state::now_ms;
 use tempfile::TempDir;
 
 fn highlight(book_id: &str, id: &str, updated_at: i64) -> Annotation {
@@ -42,7 +44,7 @@ async fn stores_lists_and_deletes_annotations() {
     let (state, book_id) = imported_book(&dir).await;
     let conn = state.db.conn().expect("conn");
 
-    let saved = annotations::upsert(&conn, highlight(&book_id, "a1", 2_000)).expect("save");
+    let saved = annotations::upsert(&conn, highlight(&book_id, "a1", now_ms())).expect("save");
     assert!(matches!(saved, Outcome::Saved(_)));
 
     let rows = annotations::list(&conn, &book_id).expect("list");
@@ -66,8 +68,9 @@ async fn an_older_annotation_write_is_rejected() {
     let (state, book_id) = imported_book(&dir).await;
     let conn = state.db.conn().expect("conn");
 
-    annotations::upsert(&conn, highlight(&book_id, "a1", 2_000)).expect("newer");
-    let mut older = highlight(&book_id, "a1", 1_000);
+    let base = now_ms();
+    annotations::upsert(&conn, highlight(&book_id, "a1", base + 2_000)).expect("newer");
+    let mut older = highlight(&book_id, "a1", base + 1_000);
     older.note = Some("stale".to_owned());
     let outcome = annotations::upsert(&conn, older).expect("older");
 
@@ -83,9 +86,20 @@ async fn rejects_unknown_colours() {
     let (state, book_id) = imported_book(&dir).await;
     let conn = state.db.conn().expect("conn");
 
-    let mut bad = highlight(&book_id, "a1", 2_000);
+    let mut bad = highlight(&book_id, "a1", now_ms());
     bad.color = Some("chartreuse".to_owned());
     assert!(annotations::upsert(&conn, bad).is_err());
+}
+
+#[tokio::test]
+async fn replaces_skewed_annotation_timestamps() {
+    let dir = TempDir::new().expect("tempdir");
+    let (state, book_id) = imported_book(&dir).await;
+    let conn = state.db.conn().expect("conn");
+
+    annotations::upsert(&conn, highlight(&book_id, "a1", 1_000)).expect("save");
+    let stored = annotations::get(&conn, "a1").expect("get").expect("row");
+    assert!(stored.updated_at > 1_000_000);
 }
 
 #[tokio::test]
@@ -93,7 +107,7 @@ async fn exports_markdown_grouped_by_chapter() {
     let dir = TempDir::new().expect("tempdir");
     let (state, book_id) = imported_book(&dir).await;
     let conn = state.db.conn().expect("conn");
-    annotations::upsert(&conn, highlight(&book_id, "a1", 2_000)).expect("save");
+    annotations::upsert(&conn, highlight(&book_id, "a1", now_ms())).expect("save");
 
     let book = repo::get(&conn, &book_id).expect("query").expect("book");
     let rows = annotations::list(&conn, &book_id).expect("list");

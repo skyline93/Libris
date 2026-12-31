@@ -26,10 +26,12 @@ that paginates the book with its table of contents, appearance settings and
 saved reading progress, annotations — bookmarks, five-colour highlights and
 notes, with Markdown or JSON export — cross-book full-text search that jumps to
 the matching chapter, library sorting, status filters and collections, a
-Reading Now shelf with a daily reading goal, and a book detail page.
+Reading Now shelf with a daily reading goal, a book detail page, and offline
+reading and writing: the app shell and opened books are cached, books can be
+pinned for offline use, and progress, annotations, reading time, book status
+and settings made offline are queued and replayed when the connection returns.
 
-Planned, in order: offline reading and writing, then optional AI assistance and
-a notes library export.
+Planned: optional AI assistance and a notes library export.
 
 Architecture notes, design decisions and reference material are kept in
 `docs/decisions/`, which is not tracked in this repository.
@@ -69,6 +71,21 @@ is written to `./data` unless `LIBRIS_DATA_DIR` says otherwise.
 
 For frontend development, run `pnpm --dir web dev`; Vite proxies `/api` to the
 server on port 8080.
+
+## Deployment
+
+A multi-stage `Dockerfile` and a `docker-compose.yml` with Caddy (automatic
+HTTPS and HTTP/2) are included:
+
+```sh
+LIBRIS_DOMAIN=books.example.com docker compose up -d --build
+```
+
+Offline features need HTTPS or `localhost` so the browser can register the
+Service Worker. See [docs/deploy.md](docs/deploy.md) for the Docker setup,
+reverse proxy, configuration and offline behaviour, and
+[docs/backup.md](docs/backup.md) for backing up and restoring the data
+directory.
 
 ## Development
 

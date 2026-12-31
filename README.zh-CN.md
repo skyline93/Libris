@@ -17,9 +17,9 @@ Libris 是个人使用的电子书书库与阅读器。数据由服务端掌握�
 
 界面参照 Apple 图书。
 
-目前可用的功能：把 EPUB 导入服务端书库（流式上传、按 SHA-256 去重、抽取元数据、封面与目录），在阅读器中分页阅读（目录、外观设置、阅读进度保存），以及标注——书签、五色高亮与笔记，可导出为 Markdown 或 JSON。
+目前可用的功能：把 EPUB 导入服务端书库（流式上传、按 SHA-256 去重、抽取元数据、封面与目录），在阅读器中分页阅读（目录、外观设置、阅读进度保存），标注——书签、五色高亮与笔记，可导出为 Markdown 或 JSON，跨书全文检索并跳到对应章节，书库排序、状态筛选与集合，带每日阅读目标的"阅读中"页，书籍详情页，以及离线读写：应用外壳与打开过的书会被缓存，可把书固定为离线可用，离线期间的进度、标注、阅读时长、书状态与设置会进入队列并在恢复联网后重放。
 
-后续按顺序实现：全文检索、离线读写，最后是可选的 AI 辅助与笔记库导出。
+后续实现：可选的 AI 辅助与笔记库导出。
 
 架构说明、设计方案与调研资料放在 `docs/decisions/`，该目录不进仓库。
 
@@ -54,6 +54,16 @@ cargo run --release
 | `RUST_LOG` | `info` | 日志过滤级别 |
 
 前端开发时运行 `pnpm --dir web dev`，Vite 会把 `/api` 代理到 8080 端口的服务端。
+
+## 部署
+
+仓库包含多阶段 `Dockerfile` 和带 Caddy（自动 HTTPS 与 HTTP/2）的 `docker-compose.yml`：
+
+```sh
+LIBRIS_DOMAIN=books.example.com docker compose up -d --build
+```
+
+离线功能需要 HTTPS 或 `localhost`，浏览器才能注册 Service Worker。Docker 部署、反向代理、配置项与离线行为见 [docs/deploy.md](docs/deploy.md)，备份与恢复见 [docs/backup.md](docs/backup.md)。
 
 ## 开发
 

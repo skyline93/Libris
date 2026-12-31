@@ -29,9 +29,8 @@ export function buildAnnotation(
   color: HighlightColor,
   selection: NewAnnotation,
   note: string | null,
-  clockOffsetMs: number,
+  now: number,
 ): Annotation {
-  const now = Math.round(Date.now() + clockOffsetMs);
   return {
     id: crypto.randomUUID(),
     book_id: bookId,
@@ -56,9 +55,8 @@ export function buildBookmark(
   text: string,
   sectionHref: string | null,
   fraction: number,
-  clockOffsetMs: number,
+  now: number,
 ): Annotation {
-  const now = Math.round(Date.now() + clockOffsetMs);
   return {
     id: crypto.randomUUID(),
     book_id: bookId,
