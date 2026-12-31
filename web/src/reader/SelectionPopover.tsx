@@ -57,6 +57,7 @@ export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopover
       ref={root}
       className="selection"
       role="dialog"
+      aria-modal="true"
       aria-label="Highlight"
       style={{ left, top }}
     >

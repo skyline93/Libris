@@ -8,10 +8,10 @@
   z-index: 21;
   width: 320px;
   max-width: 86vw;
-  padding: 60px 14px 20px;
+  padding: calc(env(safe-area-inset-top) + 70px) 14px calc(env(safe-area-inset-bottom) + 70px);
   overflow-y: auto;
   border-right: 1px solid var(--reader-hairline);
-  background: color-mix(in srgb, var(--reader-bg) 92%, transparent);
+  background: var(--reader-bg);
   backdrop-filter: saturate(180%) blur(24px);
   animation: reader-panel-in var(--dur-slow) var(--ease);
 }
@@ -30,6 +30,8 @@
 }
 
 .reader__panel .icon-button {
+  width: 44px;
+  height: 44px;
   color: inherit;
 }
 
@@ -47,8 +49,10 @@
 /* Table of contents */
 
 .toc__item {
-  display: block;
+  display: flex;
   width: 100%;
+  min-height: 44px;
+  align-items: center;
   padding: 7px 8px;
   border-radius: var(--radius-control);
   color: inherit;
@@ -75,6 +79,7 @@
 }
 
 .notes__export .button--plain {
+  min-height: 44px;
   color: var(--reader-accent, var(--accent));
 }
 
@@ -103,6 +108,7 @@
 
 .notes__body {
   display: flex;
+  min-height: 44px;
   flex: 1;
   flex-direction: column;
   gap: 3px;
@@ -145,6 +151,8 @@
 }
 
 .notes__delete {
+  width: 44px;
+  height: 44px;
   flex: none;
   opacity: 0;
 }
@@ -159,11 +167,18 @@
 .reader-popover {
   z-index: 130;
   width: 292px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
   background: var(--reader-bg);
   color: var(--reader-fg);
   box-shadow:
     0 0 0 0.5px color-mix(in srgb, var(--reader-fg) 18%, transparent),
     0 16px 44px rgba(0, 0, 0, 0.28);
+}
+
+.reader-popover .icon-button:not(:disabled) {
+  width: 44px;
+  height: 44px;
 }
 
 .reader-popover .icon-button:hover {
@@ -228,6 +243,8 @@
 
 .reader-popover .segmented__item {
   flex: 1;
+  min-height: 44px;
+  padding: 0 8px;
 }
 
 .reader-popover .segmented__item--active {

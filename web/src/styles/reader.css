@@ -21,103 +21,92 @@
   font-size: 14px;
 }
 
-.reader__bar {
+/* Floating chrome */
+
+.reader-chrome {
   position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
+  inset: 0;
   z-index: 22;
+  pointer-events: none;
+  transition:
+    opacity var(--dur) var(--ease),
+    visibility var(--dur) var(--ease);
+}
+
+.reader-chrome--hidden {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.reader__float-top {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 10px);
+  right: 10px;
+  left: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 48px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--reader-hairline);
-  background: color-mix(in srgb, var(--reader-bg) 84%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
-  transition:
-    transform var(--dur) var(--ease),
-    opacity var(--dur) var(--ease);
+  gap: 8px;
 }
 
-.reader__bar--hidden {
-  opacity: 0;
-  transform: translateY(-100%);
-  pointer-events: none;
-}
-
-.reader__back {
+.reader__float-button {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  justify-self: start;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-control);
-}
-
-.reader__back:hover {
-  background: var(--reader-fill);
-}
-
-.reader__title {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  min-width: 0;
-  max-width: 46vw;
-  text-align: center;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.reader__book {
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 16px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reader__chapter {
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 14px;
-  opacity: 0.65;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reader__actions {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: 2px;
-}
-
-.reader__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-control);
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--reader-hairline);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--reader-bg) 94%, transparent);
   color: inherit;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: saturate(180%) blur(20px);
+  pointer-events: auto;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 
-.reader__icon:hover {
-  background: var(--reader-fill);
+.reader__float-button:hover {
+  background: color-mix(in srgb, var(--reader-bg) 94%, var(--reader-fill));
 }
 
-.reader__icon--active {
+.reader__float-button--active {
   color: var(--reader-accent, var(--accent));
 }
 
-.reader__aa {
-  font-size: 13px;
+.reader__float-aa {
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+.reader__float-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader__float-bottom {
+  position: absolute;
+  right: 10px;
+  bottom: calc(env(safe-area-inset-bottom) + 10px);
+  left: 10px;
+  display: flex;
+  width: calc(100% - 20px);
+  max-width: 920px;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  margin: 0 auto;
+  padding: 0 16px;
+  border: 1px solid var(--reader-hairline);
+  border-radius: 23px;
+  background: color-mix(in srgb, var(--reader-bg) 94%, transparent);
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
+  backdrop-filter: saturate(180%) blur(20px);
+  pointer-events: auto;
 }
 
 .reader__content {
@@ -128,9 +117,9 @@
 .reader__stage {
   position: absolute;
   inset: 0;
-  /* Keeps the text clear of the chrome bars; the paginator itself has no
-     vertical margins so the columns use the full stage height. */
-  padding: 44px 0 32px;
+  /* The paginator has no vertical margins of its own; the stage keeps the text
+     inside the notch and home-indicator safe areas. */
+  padding: calc(env(safe-area-inset-top) + 60px) 0 calc(env(safe-area-inset-bottom) + 16px);
 }
 
 .reader__stage > foliate-view {
@@ -151,7 +140,7 @@
 
 .reader__error {
   position: absolute;
-  top: 60px;
+  top: calc(env(safe-area-inset-top) + 70px);
   left: 50%;
   z-index: 25;
   margin: 0;
@@ -163,80 +152,86 @@
   transform: translateX(-50%);
 }
 
-/* Footer */
-
-.reader__footer {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  height: 34px;
-  padding: 0 16px;
-  border-top: 1px solid var(--reader-hairline);
-  background: color-mix(in srgb, var(--reader-bg) 84%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
-  transition:
-    transform var(--dur) var(--ease),
-    opacity var(--dur) var(--ease);
-}
-
-.reader__footer--hidden {
-  opacity: 0;
-  transform: translateY(100%);
-  pointer-events: none;
-}
-
-.reader__chapter-label {
-  max-width: 30%;
-  overflow: hidden;
-  opacity: 0.7;
+.reader-menu__state {
+  margin-left: auto;
+  opacity: 0.55;
   font-size: 11px;
+}
+
+.reader-menu .ui-menu__item {
+  min-height: 44px;
+}
+
+.reader-menu .ui-menu__item svg {
+  flex: none;
+}
+
+/* Progress */
+
+.reader__bottom-label {
+  display: flex;
+  max-width: 28%;
+  min-width: 0;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.reader__bottom-book,
+.reader__bottom-chapter {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.reader__bottom-book {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.reader__bottom-chapter {
+  opacity: 0.6;
+  font-size: 10px;
+}
+
 .reader__slider {
   flex: 1;
-  height: 16px;
+  min-width: 0;
+  height: 44px;
   appearance: none;
   background: transparent;
 }
 
 .reader__slider::-webkit-slider-runnable-track {
-  height: 3px;
+  height: 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--reader-fg) 18%, transparent);
 }
 
 .reader__slider::-webkit-slider-thumb {
-  width: 12px;
-  height: 12px;
-  margin-top: -4.5px;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
   appearance: none;
   border-radius: 50%;
   background: var(--reader-accent, var(--accent));
 }
 
 .reader__slider::-moz-range-track {
-  height: 3px;
+  height: 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--reader-fg) 18%, transparent);
 }
 
 .reader__slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border: none;
   border-radius: 50%;
   background: var(--reader-accent, var(--accent));
 }
 
 .reader__percent {
-  min-width: 34px;
+  min-width: 36px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -255,12 +250,12 @@
   transition: width var(--dur-fast) linear;
 }
 
-@media (max-width: 720px) {
-  .reader__title {
-    max-width: 26vw;
+@media (max-width: 520px) {
+  .reader__bottom-label {
+    max-width: 34%;
   }
 
-  .reader__chapter-label {
+  .reader__bottom-chapter {
     display: none;
   }
 }

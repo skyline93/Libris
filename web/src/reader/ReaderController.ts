@@ -5,8 +5,10 @@ import type { Annotation } from "../api/client";
 import { AnnotationPainter, drawAnnotationEvent } from "./annotation-painter";
 import type { FoliateView, LoadDetail, RelocateDetail } from "./foliate-types";
 import { applyLayout, applyStyles } from "./layout";
+import { watchDocumentGestures } from "./reader-gestures";
 import { watchDocumentSelection } from "./reader-selection";
 import { EMPTY_LOCATION, INITIAL_SNAPSHOT, ReaderStore } from "./reader-state";
+import { type TapZone, watchHostTaps } from "./reader-tap";
 import { DEFAULT_SETTINGS, type ReaderSettings } from "./settings";
 import { flattenToc, labelOf } from "./toc";
 
@@ -29,10 +31,18 @@ export class ReaderController {
   #pendingRelocate: RelocateDetail | null = null;
   #ready = false;
   #generation = 0;
+  #onCenterTap: (() => void) | null = null;
+  #onPageTurned: (() => void) | null = null;
+  #hostTapCleanup: (() => void) | null = null;
 
   subscribe = (listener: () => void): (() => void) => this.#store.subscribe(listener);
 
   getSnapshot = () => this.#store.getSnapshot();
+
+  setChromeHandlers(handlers: { onCenterTap: () => void; onPageTurned: () => void } | null) {
+    this.#onCenterTap = handlers?.onCenterTap ?? null;
+    this.#onPageTurned = handlers?.onPageTurned ?? null;
+  }
 
   setSettings(settings: ReaderSettings) {
     const key = JSON.stringify(settings);
@@ -66,6 +76,28 @@ export class ReaderController {
     await this.#view?.prev();
   }
 
+  async goLeft() {
+    this.#onPageTurned?.();
+    this.clearSelection();
+    await this.#view?.goLeft?.();
+  }
+
+  async goRight() {
+    this.#onPageTurned?.();
+    this.clearSelection();
+    await this.#view?.goRight?.();
+  }
+
+  #handleTap(zone: TapZone) {
+    if (zone === "left") {
+      void this.goLeft();
+    } else if (zone === "right") {
+      void this.goRight();
+    } else {
+      this.#onCenterTap?.();
+    }
+  }
+
   async goTo(target: string | number) {
     this.clearSelection();
     await this.#view?.goTo(target);
@@ -83,6 +115,7 @@ export class ReaderController {
 
   attach(host: HTMLElement) {
     this.detach();
+    this.#hostTapCleanup = watchHostTaps(host, (zone) => this.#handleTap(zone));
     const element = document.createElement("foliate-view") as FoliateView;
     host.append(element);
     this.#view = element;
@@ -108,6 +141,8 @@ export class ReaderController {
     }
     this.#resize?.disconnect();
     this.#resize = null;
+    this.#hostTapCleanup?.();
+    this.#hostTapCleanup = null;
     const element = this.#view;
     this.#view = null;
     this.#ready = false;
@@ -246,6 +281,9 @@ export class ReaderController {
       },
       selection: clearsSelection ? null : this.#store.getSnapshot().selection,
     });
+    if (detail.reason === "page" || detail.reason === "snap") {
+      this.#onPageTurned?.();
+    }
   }
 
   #onDrawAnnotation = (event: Event) => {
@@ -273,6 +311,17 @@ export class ReaderController {
       view: element,
       isCurrent: () => this.#view === element,
       onSelect: (selection) => this.#store.patch({ selection }),
+    });
+    watchDocumentGestures({
+      doc,
+      index,
+      view: element,
+      isCurrent: () => this.#view === element,
+      onTap: (zone) => this.#handleTap(zone),
+      onSwipe: (direction) => {
+        void (direction === "next" ? this.goRight() : this.goLeft());
+      },
+      onSwipeStart: () => this.#onPageTurned?.(),
     });
   }
 }

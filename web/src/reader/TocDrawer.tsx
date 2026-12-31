@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Icon } from "../components/Icon";
 import type { FlatTocItem } from "./toc";
 
@@ -9,8 +10,30 @@ interface TocDrawerProps {
 }
 
 export function TocDrawer({ items, activeHref, onSelect, onClose }: TocDrawerProps) {
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    panel.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
   return (
-    <div className="reader__panel" role="dialog" aria-label="Contents">
+    <div
+      ref={panel}
+      className="reader__panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Contents"
+      tabIndex={-1}
+    >
       <header className="reader__panel-header">
         <h2 className="reader__panel-title">Contents</h2>
         <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>

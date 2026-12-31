@@ -44,9 +44,26 @@ export function watchDocumentSelection({
       }),
     );
   });
-  doc.addEventListener("pointermove", () => window.dispatchEvent(new Event("pointermove")), {
-    passive: true,
+  let pointerDown = false;
+  doc.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") {
+      pointerDown = true;
+    }
   });
+  doc.addEventListener("pointerup", () => {
+    pointerDown = false;
+  });
+  doc.addEventListener(
+    "pointermove",
+    (event) => {
+      // Touch movement is a page swipe and a mouse drag is a selection; neither
+      // should wake the chrome over the text being manipulated.
+      if (event.pointerType === "mouse" && !pointerDown) {
+        window.dispatchEvent(new Event("pointermove"));
+      }
+    },
+    { passive: true },
+  );
   doc.addEventListener("mouseup", () => {
     // Let the browser settle the selection before reading it.
     window.setTimeout(() => {

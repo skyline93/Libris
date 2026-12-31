@@ -110,10 +110,11 @@ test("reads and writes offline, then syncs with the server", async ({ page, cont
   await expect(page.locator(".sidebar__status")).toHaveCount(0);
   await page.reload();
   await page.waitForSelector("foliate-view");
-  await expect(page.locator(".reader__book")).toContainText(TITLE);
+  await expect(page.locator(".reader__bottom-book")).toContainText(TITLE);
 
   await revealReaderChrome(page);
-  await page.getByRole("button", { name: "Add bookmark" }).click();
+  await page.getByRole("button", { name: "Reader menu" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Add bookmark" }).click();
   await expect
     .poll(async () => (await readOutbox(page)).some((op) => op.path.startsWith("/api/annotations/")))
     .toBe(true);
@@ -149,7 +150,8 @@ test("reads and writes offline, then syncs with the server", async ({ page, cont
   await page.goto(`/books/${id}/read`);
   await page.waitForSelector("foliate-view");
   await revealReaderChrome(page);
-  await expect(page.getByRole("button", { name: "Remove bookmark" })).toBeVisible();
+  await page.getByRole("button", { name: "Reader menu" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Remove bookmark" })).toBeVisible();
 });
 
 test("pinned books stay readable after clearing the automatic cache", async ({ page, context }) => {
@@ -179,7 +181,7 @@ test("pinned books stay readable after clearing the automatic cache", async ({ p
   await page.getByRole("link", { name: new RegExp(`Open ${TITLE}`) }).click();
   await page.getByRole("link", { name: /^(Read|Continue Reading)$/ }).click();
   await page.waitForSelector("foliate-view");
-  await expect(page.locator(".reader__book")).toContainText(TITLE);
+  await expect(page.locator(".reader__bottom-book")).toContainText(TITLE);
 
   await page.getByRole("link", { name: "Back to book" }).click({ force: true });
   await expect(page.getByRole("link", { name: /^(Read|Continue Reading)$/ })).toBeVisible();

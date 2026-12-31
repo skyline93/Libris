@@ -1,69 +1,94 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const IDLE_MS = 2400;
 const FOCUSED_HOLD_MS = 1200;
 
+export interface ReaderChromeState {
+  visible: boolean;
+  show: () => void;
+  hide: () => void;
+  toggle: () => void;
+}
+
 /**
- * Hides the reader chrome after a pause. Moving the pointer, pressing a key
- * or focusing the chrome brings it back; open panels keep it visible.
+ * Floating reader chrome: hides after a pause, wakes on mouse movement,
+ * keyboard input or focus, and can be toggled explicitly by a center tap.
+ * Open panels keep it visible.
  */
-export function useChromeIdle(blocked: boolean): boolean {
+export function useChromeIdle(blocked: boolean): ReaderChromeState {
   const [visible, setVisible] = useState(true);
+  const timeout = useRef<number | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timeout.current !== null) {
+      window.clearTimeout(timeout.current);
+      timeout.current = null;
+    }
+  }, []);
+
+  const focusedInChrome = useCallback(() => {
+    const element = document.activeElement;
+    return (
+      element instanceof HTMLElement &&
+      Boolean(
+        element.closest(".reader-chrome, .reader__panel, .reader-popover, .ui-menu, .selection"),
+      )
+    );
+  }, []);
+
+  const show = useCallback(() => setVisible(true), []);
+  const hide = useCallback(() => {
+    clearTimer();
+    setVisible(false);
+  }, [clearTimer]);
+  const toggle = useCallback(() => {
+    setVisible((current) => !current);
+  }, []);
 
   useEffect(() => {
     if (blocked) {
+      clearTimer();
       setVisible(true);
       return;
     }
 
-    let timeout: number | null = null;
-
-    const focusedInChrome = () => {
-      const element = document.activeElement;
-      return (
-        element instanceof HTMLElement &&
-        Boolean(
-          element.closest(
-            ".reader__bar, .reader__footer, .reader__panel, .reader-popover, .selection",
-          ),
-        )
-      );
-    };
-
-    const hide = () => {
-      if (focusedInChrome()) {
-        timeout = window.setTimeout(hide, FOCUSED_HOLD_MS);
-        return;
+    let timer: number | null = null;
+    const clear = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
       }
-      setVisible(false);
     };
-
     const schedule = () => {
-      if (timeout !== null) {
-        window.clearTimeout(timeout);
-      }
-      timeout = window.setTimeout(hide, IDLE_MS);
+      clear();
+      timer = window.setTimeout(function tick() {
+        if (focusedInChrome()) {
+          timer = window.setTimeout(tick, FOCUSED_HOLD_MS);
+          return;
+        }
+        timer = null;
+        setVisible(false);
+      }, IDLE_MS);
     };
-
-    const show = () => {
+    const activity = () => {
       setVisible(true);
       schedule();
     };
 
-    window.addEventListener("pointermove", show);
-    window.addEventListener("keydown", show);
-    document.addEventListener("focusin", show);
-    schedule();
+    window.addEventListener("pointermove", activity);
+    window.addEventListener("keydown", activity);
+    document.addEventListener("focusin", activity);
+    if (visible) {
+      schedule();
+    }
 
     return () => {
-      window.removeEventListener("pointermove", show);
-      window.removeEventListener("keydown", show);
-      document.removeEventListener("focusin", show);
-      if (timeout !== null) {
-        window.clearTimeout(timeout);
-      }
+      window.removeEventListener("pointermove", activity);
+      window.removeEventListener("keydown", activity);
+      document.removeEventListener("focusin", activity);
+      clear();
     };
-  }, [blocked]);
+  }, [blocked, clearTimer, focusedInChrome, visible]);
 
-  return visible || blocked;
+  return { visible: visible || blocked, show, hide, toggle };
 }

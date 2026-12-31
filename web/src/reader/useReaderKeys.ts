@@ -8,21 +8,30 @@ export function useReaderKeys(controller: ReaderController, onEscape: () => void
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
+      if (event.key === "Escape") {
+        onEscape();
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target instanceof HTMLElement &&
-        target.closest("input, textarea, select, button, a, [contenteditable='true']")
+        target.closest("input, textarea, select, [contenteditable='true']")
       ) {
         return;
       }
-      if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
+      if (event.key === "ArrowRight" || event.key === "PageDown") {
         event.preventDefault();
         void controller.next();
       } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
         event.preventDefault();
         void controller.prev();
-      } else if (event.key === "Escape") {
-        onEscape();
+      } else if (event.key === " ") {
+        // Space activates a focused button or link; do not also turn the page.
+        if (target?.closest("button, a")) {
+          return;
+        }
+        event.preventDefault();
+        void controller.next();
       }
     };
     window.addEventListener("keydown", onKey);
