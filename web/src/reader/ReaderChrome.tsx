@@ -4,7 +4,8 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { Icon } from "../components/Icon";
 import { AppearanceMenu } from "./AppearanceMenu";
-import type { ReaderSettings } from "./settings";
+import type { ColumnCount, ReaderSettings } from "./settings";
+import type { SettingsScope } from "./useReaderSettings";
 
 interface ReaderChromeProps {
   bookId: string;
@@ -16,6 +17,8 @@ interface ReaderChromeProps {
   bookmarked: boolean;
   pinned: boolean;
   settings: ReaderSettings;
+  effectiveColumns: ColumnCount;
+  canDouble: boolean;
   appearanceOpen: boolean;
   tocOpen: boolean;
   notesOpen: boolean;
@@ -26,6 +29,9 @@ interface ReaderChromeProps {
   onToggleNotes: () => void;
   onGoToFraction: (fraction: number) => void;
   onChangeSettings: (patch: Partial<ReaderSettings>) => void;
+  onResetSettings: () => void;
+  settingsScope: SettingsScope;
+  onChangeScope: (scope: SettingsScope) => void;
   onAppearanceOpenChange: (open: boolean) => void;
 }
 
@@ -39,6 +45,8 @@ export function ReaderChrome({
   bookmarked,
   pinned,
   settings,
+  effectiveColumns,
+  canDouble,
   appearanceOpen,
   tocOpen,
   notesOpen,
@@ -49,6 +57,9 @@ export function ReaderChrome({
   onToggleNotes,
   onGoToFraction,
   onChangeSettings,
+  onResetSettings,
+  settingsScope,
+  onChangeScope,
   onAppearanceOpenChange,
 }: ReaderChromeProps) {
   const popoverStyle = {
@@ -157,7 +168,15 @@ export function ReaderChrome({
                   collisionPadding={12}
                   style={popoverStyle}
                 >
-                  <AppearanceMenu settings={settings} onChange={onChangeSettings} />
+                  <AppearanceMenu
+                    settings={settings}
+                    effectiveColumns={effectiveColumns}
+                    canDouble={canDouble}
+                    onChange={onChangeSettings}
+                    onReset={onResetSettings}
+                    scope={settingsScope}
+                    onScopeChange={onChangeScope}
+                  />
                 </Popover.Content>
               </Popover.Portal>
             </Popover.Root>

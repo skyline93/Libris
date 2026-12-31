@@ -9,6 +9,7 @@ import { watchDocumentGestures } from "./reader-gestures";
 import { watchDocumentSelection } from "./reader-selection";
 import { EMPTY_LOCATION, INITIAL_SNAPSHOT, ReaderStore } from "./reader-state";
 import { type TapZone, watchHostTaps } from "./reader-tap";
+import { visiblePositionFraction } from "./reading-position";
 import { DEFAULT_SETTINGS, type ReaderSettings } from "./settings";
 import { flattenToc, labelOf } from "./toc";
 
@@ -266,6 +267,10 @@ export class ReaderController {
     if (!detail.cfi || detail.fraction === null || !Number.isFinite(detail.fraction)) {
       return;
     }
+    const element = this.#view;
+    if (!element) {
+      return;
+    }
     const clearsSelection =
       detail.reason === "page" || detail.reason === "snap" || detail.reason === "navigation";
     if (clearsSelection) {
@@ -275,7 +280,7 @@ export class ReaderController {
       ...this.#store.getSnapshot(),
       location: {
         cfi: detail.cfi,
-        fraction: detail.fraction,
+        fraction: visiblePositionFraction(element, detail),
         label: labelOf(detail.tocItem?.label),
         href: detail.tocItem?.href ?? null,
       },

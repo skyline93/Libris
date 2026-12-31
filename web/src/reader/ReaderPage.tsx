@@ -12,8 +12,9 @@ import { NotesDrawer } from "./NotesDrawer";
 import { ReaderChrome } from "./ReaderChrome";
 import { ReaderController } from "./ReaderController";
 import { ReaderView } from "./ReaderView";
+import { useOpeningTarget, useReaderColumns, useThemeColor } from "./reader-hooks";
 import { SelectionPopover } from "./SelectionPopover";
-import { themeColors } from "./settings";
+import { marginInset, themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
 import { useChromeIdle } from "./useChromeIdle";
 import { useProgressSaver } from "./useProgressSaver";
@@ -57,7 +58,14 @@ export function ReaderPage() {
     gcTime: 30 * 60 * 1000,
   });
 
-  const { settings, patchSettings } = useReaderSettings(book.data?.reader_overrides);
+  const { settings, patchSettings, resetSettings, scope, setScope } = useReaderSettings(
+    id,
+    book.data?.reader_overrides,
+  );
+  const theme = themeColors(settings.theme);
+  useThemeColor(theme.bg);
+  const { effectiveColumns, canDouble } = useReaderColumns(settings);
+  const initialTarget = useOpeningTarget(section, progress);
   const [controller] = useState(() => new ReaderController());
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -69,10 +77,6 @@ export function ReaderPage() {
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  // Freeze the target once the saved position is known. Progress writes update
-  // the query cache; reacting to that would reopen the book mid-read.
-  const [initialTarget, setInitialTarget] = useState<string | null | undefined>(undefined);
-
   const saver = useProgressSaver(id);
   const pinned = useIsPinned(id);
   const recordProgress = saver.record;
@@ -80,13 +84,6 @@ export function ReaderPage() {
   useEffect(() => {
     document.title = `${book.data?.title ?? "Reading"} — Libris`;
   }, [book.data?.title]);
-
-  useEffect(() => {
-    if (initialTarget !== undefined || progress.isPending) {
-      return;
-    }
-    setInitialTarget(section ?? progress.data?.cfi ?? null);
-  }, [initialTarget, progress.isPending, progress.data, section]);
 
   // Only meaningful location changes reach this effect; the controller coalesces
   // engine relocations and ignores reflows that do not change the position.
@@ -174,7 +171,6 @@ export function ReaderPage() {
   const ready =
     !book.isPending && !progress.isPending && !file.isPending && initialTarget !== undefined;
 
-  const theme = themeColors(settings.theme);
   const percent = Math.round(location.fraction * 100);
   const fileError = file.error instanceof Error ? file.error.message : null;
 
@@ -197,6 +193,7 @@ export function ReaderPage() {
           "--reader-bg": theme.bg,
           "--reader-fg": theme.fg,
           "--reader-accent": theme.link,
+          "--reader-margin": `${marginInset(settings.margins)}px`,
           background: theme.bg,
           color: theme.fg,
         } as CSSProperties
@@ -212,6 +209,8 @@ export function ReaderPage() {
         bookmarked={Boolean(bookmarkHere)}
         pinned={pinned}
         settings={settings}
+        effectiveColumns={effectiveColumns}
+        canDouble={canDouble}
         appearanceOpen={appearanceOpen}
         tocOpen={showToc}
         notesOpen={showNotes}
@@ -230,6 +229,9 @@ export function ReaderPage() {
         }}
         onGoToFraction={(value) => void controller.goToFraction(value)}
         onChangeSettings={patchSettings}
+        onResetSettings={resetSettings}
+        settingsScope={scope}
+        onChangeScope={setScope}
         onAppearanceOpenChange={(open) => {
           setAppearanceOpen(open);
           if (open) {

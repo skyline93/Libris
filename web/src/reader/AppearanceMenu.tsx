@@ -1,9 +1,15 @@
 import type { ColumnCount, FontFamily, MarginSize, ReaderSettings, ThemeName } from "./settings";
 import { themeOptions } from "./settings";
+import type { SettingsScope } from "./useReaderSettings";
 
 interface AppearanceMenuProps {
   settings: ReaderSettings;
+  effectiveColumns: 1 | 2;
+  canDouble: boolean;
   onChange: (patch: Partial<ReaderSettings>) => void;
+  onReset: () => void;
+  scope: SettingsScope;
+  onScopeChange: (scope: SettingsScope) => void;
 }
 
 const MARGINS: { value: MarginSize; label: string }[] = [
@@ -22,10 +28,44 @@ const COLUMNS: { value: ColumnCount; label: string }[] = [
   { value: 2, label: "Double" },
 ];
 
-export function AppearanceMenu({ settings, onChange }: AppearanceMenuProps) {
+export function AppearanceMenu({
+  settings,
+  effectiveColumns,
+  canDouble,
+  onChange,
+  onReset,
+  scope,
+  onScopeChange,
+}: AppearanceMenuProps) {
   return (
     <div>
       <section>
+        <h3 className="appearance__label">Apply to</h3>
+        <div className="segmented segmented--fill">
+          <button
+            type="button"
+            className={
+              scope === "global" ? "segmented__item segmented__item--active" : "segmented__item"
+            }
+            aria-pressed={scope === "global"}
+            onClick={() => onScopeChange("global")}
+          >
+            All books
+          </button>
+          <button
+            type="button"
+            className={
+              scope === "book" ? "segmented__item segmented__item--active" : "segmented__item"
+            }
+            aria-pressed={scope === "book"}
+            onClick={() => onScopeChange("book")}
+          >
+            This book
+          </button>
+        </div>
+      </section>
+
+      <section className="appearance__section">
         <h3 className="appearance__label">Theme</h3>
         <div className="swatches">
           {themeOptions().map((theme) => (
@@ -124,21 +164,26 @@ export function AppearanceMenu({ settings, onChange }: AppearanceMenuProps) {
       <section className="appearance__section">
         <h3 className="appearance__label">Columns</h3>
         <div className="segmented segmented--fill">
-          {COLUMNS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className={
-                settings.columns === option.value
-                  ? "segmented__item segmented__item--active"
-                  : "segmented__item"
-              }
-              aria-pressed={settings.columns === option.value}
-              onClick={() => onChange({ columns: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
+          {COLUMNS.map((option) => {
+            const disabled = option.value === 2 && !canDouble;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                className={
+                  effectiveColumns === option.value
+                    ? "segmented__item segmented__item--active"
+                    : "segmented__item"
+                }
+                aria-pressed={effectiveColumns === option.value}
+                disabled={disabled}
+                title={disabled ? "Two columns need a wider screen" : undefined}
+                onClick={() => onChange({ columns: option.value })}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -162,6 +207,10 @@ export function AppearanceMenu({ settings, onChange }: AppearanceMenuProps) {
           ))}
         </div>
       </section>
+
+      <button type="button" className="appearance__reset" onClick={onReset}>
+        Reset to defaults
+      </button>
     </div>
   );
 }

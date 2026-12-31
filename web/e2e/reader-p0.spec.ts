@@ -7,6 +7,8 @@ import {
   selectVisibleText,
 } from "./reader-fixture";
 
+test.use({ viewport: { width: 1440, height: 900 } });
+
 test("reader settles when reader settings exist, keeps selection, saves progress and leaves", async ({
   page,
 }) => {
@@ -44,7 +46,7 @@ test("reader settles when reader settings exist, keeps selection, saves progress
   ).toBe(true);
 
   // Turning a page must persist the new position promptly.
-  await page.mouse.click(700, 700);
+  await page.mouse.click(700, 400);
   await page.waitForTimeout(200);
   const before = await readerLocation(page);
   await page.keyboard.press("ArrowRight");

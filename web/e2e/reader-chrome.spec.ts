@@ -174,7 +174,7 @@ test.describe("touch reader chrome", () => {
     expect((await chromeState(page)).hidden).toBe(true);
 
     const beforeRight = await readerLocation(page);
-    await page.touchscreen.tap(370, 400);
+    await page.touchscreen.tap(340, 400);
     await expect
       .poll(async () => (await readerLocation(page)).fraction)
       .not.toBe(beforeRight.fraction);
