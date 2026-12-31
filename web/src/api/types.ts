@@ -34,6 +34,8 @@ export interface BookSummary {
   cover_ext: string | null;
   added_at: number;
   last_opened_at: number | null;
+  updated_at: number;
+  reader_overrides: Record<string, unknown> | null;
 }
 
 export interface Collection {
@@ -130,6 +132,8 @@ export interface ReadingStats {
 
 export interface UserSettings {
   daily_goal_minutes: number;
+  /** Default reader appearance, or null when never changed. */
+  reader: Record<string, unknown> | null;
   updated_at: number;
 }
 

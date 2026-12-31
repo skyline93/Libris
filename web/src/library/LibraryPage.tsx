@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { useBooks, useImportBook, useSearch } from "../api/queries";
 import { parseSort, parseStatus, STATUS_OPTIONS } from "../lib/library";
 import { SearchResults } from "../search/SearchResults";
+import { useOutbox } from "../store/outbox";
 import { AddBooksButton } from "./AddBooksButton";
 import { BookCard } from "./BookCard";
 
@@ -25,6 +26,7 @@ export function LibraryPage() {
   const books = useBooks({ sort, status, collection: collectionId });
   const search = useSearch(searchTerm);
   const importBook = useImportBook();
+  const pendingCount = useOutbox((state) => state.ops.filter((op) => !op.dead).length);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -84,6 +86,14 @@ export function LibraryPage() {
           </p>
         )}
 
+        {pendingCount > 0 && (
+          <p className="notice notice--warning library__notice" role="status">
+            {pendingCount === 1
+              ? "1 change is waiting to sync. Clearing this browser’s data would lose it."
+              : `${pendingCount} changes are waiting to sync. Clearing this browser’s data would lose them.`}
+          </p>
+        )}
+
         {searching ? (
           <SearchResults
             query={searchTerm}
@@ -93,8 +103,8 @@ export function LibraryPage() {
           />
         ) : (
           <>
-            {books.isPending && <p className="status">Loading…</p>}
-            {books.isError && (
+            {books.isPending && !books.data && <p className="status">Loading…</p>}
+            {books.isError && !books.data && (
               <div className="status status--error">
                 <span>Could not reach the server.</span>
                 <button type="button" className="button" onClick={() => void books.refetch()}>

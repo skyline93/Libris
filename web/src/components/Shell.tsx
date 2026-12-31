@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
+import { useBooks } from "../api/queries";
+import { reconcilePins } from "../store/pins";
 import { Sidebar } from "./Sidebar";
+import { Toast } from "./Toast";
 import { Toolbar } from "./Toolbar";
 
 const MOBILE_QUERY = "(max-width: 900px)";
@@ -9,6 +12,15 @@ export function Shell() {
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
+  const allBooks = useBooks({});
+
+  // Pins for books removed on another device are dropped once the library
+  // refreshes from the server.
+  useEffect(() => {
+    if (allBooks.data) {
+      void reconcilePins(allBooks.data.map((book) => book.id));
+    }
+  }, [allBooks.data]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: each navigation resets scroll and closes the mobile drawer
   useEffect(() => {
@@ -19,22 +31,28 @@ export function Shell() {
   }, [location.key]);
 
   return (
-    <div className={sidebarOpen ? "window window--sidebar-open" : "window"}>
-      <Toolbar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} />
-      <div className="window__body">
-        <Sidebar />
-        {sidebarOpen && (
-          <button
-            type="button"
-            className="window__scrim"
-            aria-label="Close sidebar"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
-        <main className="main" id="main" ref={main}>
-          <Outlet />
-        </main>
+    <>
+      <div className={sidebarOpen ? "window window--sidebar-open" : "window"}>
+        <Toolbar
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        />
+        <div className="window__body">
+          <Sidebar />
+          {sidebarOpen && (
+            <button
+              type="button"
+              className="window__scrim"
+              aria-label="Close sidebar"
+              onClick={() => setSidebarOpen(false)}
+            />
+          )}
+          <main className="main" id="main" ref={main}>
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+      <Toast />
+    </>
   );
 }

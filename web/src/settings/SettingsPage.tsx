@@ -1,5 +1,6 @@
 import { useClientConfig, useSettings } from "../api/queries";
 import { GoalEditor } from "../reading/GoalEditor";
+import { OfflineStorage } from "./OfflineStorage";
 
 export function SettingsPage() {
   const config = useClientConfig();
@@ -28,6 +29,8 @@ export function SettingsPage() {
             </div>
           </div>
         </section>
+
+        <OfflineStorage />
 
         <section className="list__group">
           <h2 className="list__heading">About</h2>

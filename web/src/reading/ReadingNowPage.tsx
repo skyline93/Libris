@@ -18,8 +18,8 @@ export function ReadingNowPage() {
     <section className="page page--reading">
       <div className="reading__top">
         <div>
-          {reading.isPending && <p className="status">Loading…</p>}
-          {reading.isError && (
+          {reading.isPending && !reading.data && <p className="status">Loading…</p>}
+          {reading.isError && !reading.data && (
             <div className="status status--error">
               <span>Could not load your reading list.</span>
               <button type="button" className="button" onClick={() => void reading.refetch()}>

@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router";
 import { useBook, useProgress } from "../api/queries";
+import { PinToggle } from "../components/PinToggle";
 import { formatBytes, formatDate, formatPublished, languageName } from "../lib/format";
 import { BookCover } from "../library/BookCover";
 
@@ -8,7 +9,7 @@ export function BookDetailPage() {
   const book = useBook(id);
   const progress = useProgress(id);
 
-  if (book.isPending) {
+  if (book.isPending && !book.data) {
     return (
       <section className="page page--detail">
         <p className="status">Loading…</p>
@@ -16,7 +17,7 @@ export function BookDetailPage() {
     );
   }
 
-  if (book.isError || !book.data) {
+  if (!book.data) {
     return (
       <section className="page page--detail">
         <div className="status status--error">
@@ -57,6 +58,7 @@ export function BookDetailPage() {
             <Link className="button button--primary" to={`/books/${data.id}/read`}>
               {started ? "Continue Reading" : "Read"}
             </Link>
+            <PinToggle book={data} />
           </div>
 
           <dl className="detail__meta">

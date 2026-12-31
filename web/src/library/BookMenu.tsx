@@ -10,6 +10,8 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon } from "../components/Icon";
 import { STATUS_OPTIONS } from "../lib/library";
+import { pushNotice } from "../store/notices";
+import { pinBook, unpinBook, useIsPinned } from "../store/pins";
 
 interface BookMenuProps {
   book: BookSummary;
@@ -29,6 +31,26 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
   const deleteBook = useDeleteBook();
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const pinned = useIsPinned(book.id);
+  const [pinBusy, setPinBusy] = useState(false);
+
+  const togglePin = async () => {
+    if (pinBusy) {
+      return;
+    }
+    setPinBusy(true);
+    try {
+      if (pinned) {
+        await unpinBook(book.id);
+      } else {
+        await pinBook(book);
+      }
+    } catch (cause) {
+      pushNotice(cause instanceof Error ? cause.message : "Couldn’t update the offline pin.");
+    } finally {
+      setPinBusy(false);
+    }
+  };
 
   return (
     <>
@@ -108,6 +130,18 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
                 </DropdownMenu.ItemIndicator>
               </DropdownMenu.CheckboxItem>
             ))}
+
+            <DropdownMenu.Separator className="ui-menu__separator" />
+            <DropdownMenu.Item
+              className="ui-menu__item"
+              disabled={pinBusy}
+              onSelect={(event) => {
+                event.preventDefault();
+                void togglePin();
+              }}
+            >
+              {pinned ? "Remove Offline Pin" : "Pin for Offline"}
+            </DropdownMenu.Item>
 
             <DropdownMenu.Separator className="ui-menu__separator" />
             <DropdownMenu.Item

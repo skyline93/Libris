@@ -2,6 +2,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { libraryHref } from "../lib/library";
 import { CollectionList } from "./CollectionList";
 import { Icon } from "./Icon";
+import { OfflineStatus } from "./OfflineStatus";
 
 function linkClass(active: boolean, extra = "") {
   const base = active ? "sidebar__link sidebar__link--active" : "sidebar__link";
@@ -80,6 +81,7 @@ export function Sidebar() {
       </nav>
 
       <div className="sidebar__footer">
+        <OfflineStatus />
         <Link
           to="/settings"
           className={linkClass(path === "/settings")}

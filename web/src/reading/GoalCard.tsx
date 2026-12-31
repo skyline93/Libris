@@ -45,7 +45,7 @@ export function GoalCard() {
       <p className="goal__week">{weekMinutes} minutes this week</p>
 
       {stats.isPending && <p className="goal__empty">Loading reading time…</p>}
-      {stats.isError && <p className="goal__empty">Couldn’t load reading time.</p>}
+      {stats.isError && !stats.data && <p className="goal__empty">Couldn’t load reading time.</p>}
 
       {stats.data && !hasReading && (
         <p className="goal__empty">

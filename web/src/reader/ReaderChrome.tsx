@@ -13,12 +13,14 @@ interface ReaderChromeProps {
   fraction: number;
   percent: number;
   bookmarked: boolean;
+  pinned: boolean;
   settings: ReaderSettings;
   appearanceOpen: boolean;
   tocOpen: boolean;
   notesOpen: boolean;
   theme: { bg: string; fg: string; link: string };
   onToggleBookmark: () => void;
+  onTogglePin: () => void;
   onToggleToc: () => void;
   onToggleNotes: () => void;
   onGoToFraction: (fraction: number) => void;
@@ -34,12 +36,14 @@ export function ReaderChrome({
   fraction,
   percent,
   bookmarked,
+  pinned,
   settings,
   appearanceOpen,
   tocOpen,
   notesOpen,
   theme,
   onToggleBookmark,
+  onTogglePin,
   onToggleToc,
   onToggleNotes,
   onGoToFraction,
@@ -72,6 +76,16 @@ export function ReaderChrome({
         </div>
 
         <div className="reader__actions">
+          <button
+            type="button"
+            className={pinned ? "reader__icon reader__icon--active" : "reader__icon"}
+            aria-label={pinned ? "Remove offline pin" : "Pin for offline reading"}
+            aria-pressed={pinned}
+            title={pinned ? "Remove offline pin" : "Pin for offline reading"}
+            onClick={onTogglePin}
+          >
+            <Icon name="pin" size={17} filled={pinned} />
+          </button>
           <button
             type="button"
             className={bookmarked ? "reader__icon reader__icon--active" : "reader__icon"}

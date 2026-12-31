@@ -18,7 +18,10 @@ export type IconName =
   | "books"
   | "reading"
   | "folder"
-  | "trash";
+  | "trash"
+  | "pin"
+  | "offline"
+  | "retry";
 
 const paths: Record<IconName, ReactNode> = {
   sidebar: (
@@ -80,6 +83,26 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="M5 7h14M9.5 7V5h5v2M7 7l1 13h8l1-13" />
       <path d="M10.5 10.5v6M13.5 10.5v6" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M9.5 4.5h5l-.8 4.2 2.8 2.6v1.4H7.5v-1.4l2.8-2.6z" />
+      <path d="M12 12.7V20" />
+    </>
+  ),
+  offline: (
+    <>
+      <path d="M4.5 9.5A11 11 0 0 1 8 7.3M12 6.5a11 11 0 0 1 7.5 3M7 12.3a7 7 0 0 1 2-1.3M12 10.5a7 7 0 0 1 5 2" />
+      <path d="M9.2 15.4a4 4 0 0 1 5.6 0" />
+      <circle cx="12" cy="18.5" r="0.8" fill="currentColor" stroke="none" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
+  retry: (
+    <>
+      <path d="M19 12a7 7 0 1 1-2.1-5" />
+      <path d="M19 4.5V8h-3.5" />
     </>
   ),
 };
