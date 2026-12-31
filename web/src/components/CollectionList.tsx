@@ -1,5 +1,6 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { Collection } from "../api/client";
 import {
@@ -8,13 +9,10 @@ import {
   useDeleteCollection,
   useRenameCollection,
 } from "../api/queries";
+import { errorText } from "../i18n/errors";
 import { libraryHref } from "../lib/library";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
-
-function message(cause: unknown, fallback: string): string {
-  return cause instanceof Error && cause.message ? cause.message : fallback;
-}
 
 interface InlineInputProps {
   initial: string;
@@ -69,6 +67,7 @@ function InlineInput({ initial, label, onCommit, onCancel }: InlineInputProps) {
 }
 
 export function CollectionList() {
+  const { t } = useTranslation();
   const collections = useCollections();
   const createCollection = useCreateCollection();
   const renameCollection = useRenameCollection();
@@ -103,7 +102,7 @@ export function CollectionList() {
       onSuccess: () => setCreating(false),
       onError: (cause) => {
         setCreating(false);
-        setError(message(cause, "Couldn’t create the collection."));
+        setError(errorText(cause, t));
       },
     });
   };
@@ -118,20 +117,20 @@ export function CollectionList() {
     renameCollection.mutate(
       { id: collection.id, name },
       {
-        onError: (cause) => setError(message(cause, "Couldn’t rename the collection.")),
+        onError: (cause) => setError(errorText(cause, t)),
       },
     );
   };
 
   return (
-    <section aria-label="Collections">
+    <section aria-label={t("nav.collections")}>
       <div className="sidebar__section">
-        <span>Collections</span>
+        <span>{t("nav.collections")}</span>
         <button
           type="button"
           className="sidebar__add"
-          aria-label="New collection"
-          title="New collection"
+          aria-label={t("nav.newCollection")}
+          title={t("nav.newCollection")}
           onClick={startCreate}
         >
           <Icon name="plus" size={14} />
@@ -152,7 +151,7 @@ export function CollectionList() {
               <li key={collection.id}>
                 <InlineInput
                   initial={collection.name}
-                  label="Collection name"
+                  label={t("nav.collectionName")}
                   onCommit={(value) => commitRename(collection, value)}
                   onCancel={() => setRenamingId(null)}
                 />
@@ -176,7 +175,7 @@ export function CollectionList() {
                   <button
                     type="button"
                     className="sidebar__row-menu"
-                    aria-label={`Manage ${collection.name}`}
+                    aria-label={t("nav.manageCollection", { name: collection.name })}
                   >
                     <Icon name="ellipsis" size={14} />
                   </button>
@@ -195,7 +194,7 @@ export function CollectionList() {
                         setRenamingId(collection.id);
                       }}
                     >
-                      Rename
+                      {t("nav.rename")}
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
                       className="ui-menu__item ui-menu__item--danger"
@@ -204,7 +203,7 @@ export function CollectionList() {
                         setDeleting(collection);
                       }}
                     >
-                      Delete
+                      {t("nav.delete")}
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
@@ -217,7 +216,7 @@ export function CollectionList() {
           <li>
             <InlineInput
               initial=""
-              label="Collection name"
+              label={t("nav.collectionName")}
               onCommit={commitCreate}
               onCancel={() => {
                 setCreating(false);
@@ -227,7 +226,7 @@ export function CollectionList() {
           </li>
         )}
 
-        {collections.isError && <li className="sidebar__hint">Couldn’t load collections.</li>}
+        {collections.isError && <li className="sidebar__hint">{t("nav.collectionsLoadError")}</li>}
         {error && (
           <li className="sidebar__error" role="alert">
             {error}
@@ -243,9 +242,13 @@ export function CollectionList() {
             setDeleteError(null);
           }
         }}
-        title={deleting ? `Delete “${deleting.name}”?` : "Delete collection?"}
-        description="The books stay in your library."
-        confirmLabel="Delete"
+        title={
+          deleting
+            ? t("nav.deleteCollectionTitle", { name: deleting.name })
+            : t("nav.deleteCollectionTitleFallback")
+        }
+        description={t("nav.deleteCollectionBody")}
+        confirmLabel={t("nav.delete")}
         busy={deleteCollection.isPending}
         error={deleteError}
         onConfirm={() => {
@@ -260,7 +263,7 @@ export function CollectionList() {
                 navigate(allHref);
               }
             },
-            onError: (cause) => setDeleteError(message(cause, "Couldn’t delete the collection.")),
+            onError: (cause) => setDeleteError(errorText(cause, t)),
           });
         }}
       />

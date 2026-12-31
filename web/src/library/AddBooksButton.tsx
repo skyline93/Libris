@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useImportBook } from "../api/queries";
 import { Icon } from "../components/Icon";
+import { errorText } from "../i18n/errors";
 
 interface AddBooksButtonProps {
   variant?: "toolbar" | "empty";
@@ -8,6 +10,7 @@ interface AddBooksButtonProps {
 }
 
 export function AddBooksButton({ variant = "toolbar", onError }: AddBooksButtonProps) {
+  const { t } = useTranslation();
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const importBook = useImportBook();
@@ -24,11 +27,11 @@ export function AddBooksButton({ variant = "toolbar", onError }: AddBooksButtonP
       try {
         await importBook.mutateAsync(file);
       } catch (cause) {
-        const detail = cause instanceof Error && cause.message ? cause.message : null;
         report(
-          detail
-            ? `Couldn’t import “${file.name}”. ${detail}`
-            : `Couldn’t import “${file.name}”. The file may be damaged or not an EPUB.`,
+          t("library.importFailed", {
+            name: file.name,
+            detail: errorText(cause, t),
+          }),
         );
         break;
       }
@@ -55,8 +58,8 @@ export function AddBooksButton({ variant = "toolbar", onError }: AddBooksButtonP
       <button
         type="button"
         className={variant === "toolbar" ? "icon-button" : "button"}
-        aria-label={variant === "toolbar" ? "Add books" : undefined}
-        title={variant === "toolbar" ? "Add books" : undefined}
+        aria-label={variant === "toolbar" ? t("library.addBooks") : undefined}
+        title={variant === "toolbar" ? t("library.addBooks") : undefined}
         disabled={importBook.isPending}
         onClick={() => input.current?.click()}
       >
@@ -65,10 +68,11 @@ export function AddBooksButton({ variant = "toolbar", onError }: AddBooksButtonP
         ) : (
           <Icon name="plus" size={16} />
         )}
-        {variant === "empty" && (importBook.isPending ? "Importing…" : "Add Books…")}
+        {variant === "empty" &&
+          (importBook.isPending ? t("library.importing") : t("library.addBooksButton"))}
       </button>
       {variant === "toolbar" && importBook.isPending && (
-        <span className="toolbar__status">Importing…</span>
+        <span className="toolbar__status">{t("library.importing")}</span>
       )}
       {error && !onError && (
         <p className="status status--error" role="alert">

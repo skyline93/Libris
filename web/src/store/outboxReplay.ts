@@ -2,6 +2,7 @@
 
 import { queryClient } from "../api/queryClient";
 import type { Annotation, BookSummary, Progress, UserSettings } from "../api/types";
+import i18n from "../i18n";
 import {
   setProgressCache,
   setSettingsCache,
@@ -114,7 +115,7 @@ export async function sendOp(op: OutboxOp): Promise<SendResult> {
     if (op.seq !== undefined) {
       await db.delete("outbox", op.seq);
     }
-    pushNotice("A change was updated on another device.");
+    pushNotice(i18n.t("sync.staleNotice"));
     return "removed";
   }
 

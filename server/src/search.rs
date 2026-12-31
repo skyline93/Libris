@@ -36,6 +36,8 @@ pub struct SearchHit {
     pub section_title: String,
     /// Text around the first match, with matches wrapped in `<mark>`.
     pub snippet: String,
+    /// The first matched query term, used by the reader to find the exact hit.
+    pub match_text: String,
 }
 
 fn jieba() -> &'static Jieba {
@@ -135,6 +137,9 @@ pub fn search(conn: &Connection, query: &str, limit: usize) -> Result<Vec<Search
             section_href: row.get(5)?,
             section_title: row.get(6)?,
             snippet: snippet(&raw, &terms),
+            match_text: first_match(&raw, &terms)
+                .map(|(_, term)| term.to_owned())
+                .unwrap_or_default(),
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -144,13 +149,22 @@ const SNIPPET_BEFORE: usize = 40;
 const SNIPPET_LENGTH: usize = 160;
 const ELLIPSIS: char = '…';
 
-fn snippet(raw: &str, terms: &[String]) -> String {
+fn first_match<'a>(raw: &str, terms: &'a [String]) -> Option<(usize, &'a str)> {
     let lower = raw.to_lowercase();
-    let anchor = terms
+    let matches = terms
         .iter()
-        .filter_map(|term| lower.find(term))
-        .min()
-        .unwrap_or(0);
+        .filter_map(|term| lower.find(term).map(|index| (index, term.as_str())));
+    // Prefer a multi-character term so a query like "paragraph 1" lands on the
+    // word, not on the first lone digit in a chapter heading.
+    matches
+        .clone()
+        .filter(|(_, term)| term.chars().count() > 1)
+        .min_by_key(|(index, _)| *index)
+        .or_else(|| matches.min_by_key(|(index, _)| *index))
+}
+
+fn snippet(raw: &str, terms: &[String]) -> String {
+    let anchor = first_match(raw, terms).map_or(0, |(index, _)| index);
     let start = floor_boundary(raw, anchor.saturating_sub(SNIPPET_BEFORE));
     let end = ceil_boundary(raw, (anchor + SNIPPET_LENGTH).min(raw.len()));
 

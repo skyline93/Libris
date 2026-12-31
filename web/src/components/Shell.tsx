@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
 import { useBooks } from "../api/queries";
 import { reconcilePins } from "../store/pins";
@@ -9,6 +10,7 @@ import { Toolbar } from "./Toolbar";
 const MOBILE_QUERY = "(max-width: 900px)";
 
 export function Shell() {
+  const { t } = useTranslation();
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
@@ -43,7 +45,7 @@ export function Shell() {
             <button
               type="button"
               className="window__scrim"
-              aria-label="Close sidebar"
+              aria-label={t("sidebar.close")}
               onClick={() => setSidebarOpen(false)}
             />
           )}

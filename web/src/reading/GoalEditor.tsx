@@ -1,7 +1,10 @@
 import * as Popover from "@radix-ui/react-popover";
+import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useSaveSettings } from "../api/queries";
+import { errorText } from "../i18n/errors";
 
 interface GoalEditorProps {
   value: number;
@@ -14,7 +17,12 @@ function clamp(value: number): number {
   return Math.min(1440, Math.max(1, value));
 }
 
+function saveError(cause: unknown, t: TFunction): string {
+  return errorText(cause, t);
+}
+
 export function GoalEditor({ value, trigger }: GoalEditorProps) {
+  const { t } = useTranslation();
   const saveSettings = useSaveSettings();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -37,8 +45,7 @@ export function GoalEditor({ value, trigger }: GoalEditorProps) {
     setError(null);
     saveSettings.mutate(minutes, {
       onSuccess: () => setOpen(false),
-      onError: (cause) =>
-        setError(cause instanceof Error ? cause.message : "Couldn’t save the goal."),
+      onError: (cause) => setError(saveError(cause, t)),
     });
   };
 
@@ -52,23 +59,23 @@ export function GoalEditor({ value, trigger }: GoalEditorProps) {
           sideOffset={8}
           collisionPadding={12}
         >
-          <p className="goal-editor__title">Daily Goal</p>
+          <p className="goal-editor__title">{t("goal.editorTitle")}</p>
           <div className="goal-editor__stepper">
             <button
               type="button"
               className="icon-button"
-              aria-label="Decrease goal"
+              aria-label={t("goal.decrease")}
               onClick={() => setDraft((current) => clamp(current - 5))}
             >
               −
             </button>
             <span className="goal-editor__value" aria-live="polite">
-              {draft} min
+              {draft} {t("goal.minShort")}
             </span>
             <button
               type="button"
               className="icon-button"
-              aria-label="Increase goal"
+              aria-label={t("goal.increase")}
               onClick={() => setDraft((current) => clamp(current + 5))}
             >
               +
@@ -99,7 +106,7 @@ export function GoalEditor({ value, trigger }: GoalEditorProps) {
           <div className="goal-editor__actions">
             <Popover.Close asChild>
               <button type="button" className="button">
-                Cancel
+                {t("common.cancel")}
               </button>
             </Popover.Close>
             <button
@@ -108,7 +115,7 @@ export function GoalEditor({ value, trigger }: GoalEditorProps) {
               disabled={saveSettings.isPending}
               onClick={save}
             >
-              Save
+              {t("common.save")}
             </button>
           </div>
         </Popover.Content>

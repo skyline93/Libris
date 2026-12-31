@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { BookSummary } from "../api/client";
 import { Icon } from "../components/Icon";
@@ -10,19 +11,24 @@ interface BookCardProps {
 }
 
 export function BookCard({ book }: BookCardProps) {
+  const { t } = useTranslation();
   const pinned = useIsPinned(book.id);
   return (
     <figure className="book">
       <div className="book__cover-wrap">
-        <Link to={`/books/${book.id}`} className="book__cover" aria-label={`Open ${book.title}`}>
+        <Link
+          to={`/books/${book.id}`}
+          className="book__cover"
+          aria-label={t("library.openBook", { title: book.title })}
+        >
           <BookCover book={book} />
         </Link>
         {pinned && (
           <span
             className="book__pin"
-            title="Available offline"
+            title={t("library.availableOffline")}
             role="img"
-            aria-label="Available offline"
+            aria-label={t("library.availableOffline")}
           >
             <Icon name="pin" size={11} filled />
           </span>
@@ -35,7 +41,7 @@ export function BookCard({ book }: BookCardProps) {
         <p className="book__title" title={book.title}>
           {book.title}
         </p>
-        <p className="book__author">{book.authors.join(", ") || "Unknown author"}</p>
+        <p className="book__author">{book.authors.join(", ") || t("common.unknownAuthor")}</p>
       </figcaption>
     </figure>
   );

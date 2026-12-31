@@ -10,6 +10,7 @@ interface ReaderViewProps {
   initialTarget: string | null;
   settings: ReaderSettings;
   annotations: Annotation[];
+  matchText?: string | null;
 }
 
 /**
@@ -22,6 +23,7 @@ export function ReaderView({
   initialTarget,
   settings,
   annotations,
+  matchText = null,
 }: ReaderViewProps) {
   const host = useRef<HTMLDivElement>(null);
 
@@ -43,8 +45,8 @@ export function ReaderView({
   }, [controller, annotations]);
 
   useEffect(() => {
-    void controller.open(blob, initialTarget);
-  }, [controller, blob, initialTarget]);
+    void controller.open(blob, initialTarget, matchText);
+  }, [controller, blob, initialTarget, matchText]);
 
   return <div className="reader__stage" ref={host} />;
 }

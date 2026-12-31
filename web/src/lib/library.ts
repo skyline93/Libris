@@ -1,17 +1,17 @@
 import type { BookSort, ReadingStatus } from "../api/client";
 
-export const SORT_OPTIONS: { value: BookSort; label: string }[] = [
-  { value: "recent", label: "Recently Read" },
-  { value: "title", label: "Title" },
-  { value: "author", label: "Author" },
-  { value: "added", label: "Date Added" },
+export const SORT_OPTIONS: { value: BookSort; labelKey: string }[] = [
+  { value: "recent", labelKey: "sort.recent" },
+  { value: "title", labelKey: "sort.title" },
+  { value: "author", labelKey: "sort.author" },
+  { value: "added", labelKey: "sort.added" },
 ];
 
-export const STATUS_OPTIONS: { value: ReadingStatus; label: string }[] = [
-  { value: "none", label: "Not Started" },
-  { value: "want", label: "Want to Read" },
-  { value: "reading", label: "Reading" },
-  { value: "finished", label: "Finished" },
+export const STATUS_OPTIONS: { value: ReadingStatus; labelKey: string }[] = [
+  { value: "none", labelKey: "status.none" },
+  { value: "want", labelKey: "status.want" },
+  { value: "reading", labelKey: "status.reading" },
+  { value: "finished", labelKey: "status.finished" },
 ];
 
 export function parseSort(value: string | null): BookSort {

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { useBook, useProgress } from "../api/queries";
 import { PinToggle } from "../components/PinToggle";
@@ -5,6 +6,7 @@ import { formatBytes, formatDate, formatPublished, languageName } from "../lib/f
 import { BookCover } from "../library/BookCover";
 
 export function BookDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const book = useBook(id);
   const progress = useProgress(id);
@@ -12,7 +14,7 @@ export function BookDetailPage() {
   if (book.isPending && !book.data) {
     return (
       <section className="page page--detail">
-        <p className="status">Loading…</p>
+        <p className="status">{t("common.loading")}</p>
       </section>
     );
   }
@@ -21,9 +23,9 @@ export function BookDetailPage() {
     return (
       <section className="page page--detail">
         <div className="status status--error">
-          <span>Could not open this book.</span>
+          <span>{t("detail.couldNotOpen")}</span>
           <Link className="button" to="/library">
-            Back to Library
+            {t("detail.backLibrary")}
           </Link>
         </div>
       </section>
@@ -43,20 +45,20 @@ export function BookDetailPage() {
 
         <div className="detail__body">
           <p className="detail__title">{data.title}</p>
-          <p className="detail__author">{data.authors.join(", ") || "Unknown author"}</p>
+          <p className="detail__author">{data.authors.join(", ") || t("common.unknownAuthor")}</p>
 
           {progress.data && (
             <div className="detail__progress">
               <div className="detail__bar">
                 <span style={{ width: `${percent}%` }} />
               </div>
-              <p className="detail__percent">{percent}% read</p>
+              <p className="detail__percent">{t("detail.percent", { percent })}</p>
             </div>
           )}
 
           <div className="detail__actions">
             <Link className="button button--primary" to={`/books/${data.id}/read`}>
-              {started ? "Continue Reading" : "Read"}
+              {started ? t("detail.continue") : t("detail.read")}
             </Link>
             <PinToggle book={data} />
           </div>
@@ -64,29 +66,29 @@ export function BookDetailPage() {
           <dl className="detail__meta">
             {data.publisher && (
               <>
-                <dt>Publisher</dt>
+                <dt>{t("detail.publisher")}</dt>
                 <dd>{data.publisher}</dd>
               </>
             )}
             {data.published_at && (
               <>
-                <dt>Published</dt>
+                <dt>{t("detail.published")}</dt>
                 <dd>{formatPublished(data.published_at)}</dd>
               </>
             )}
             {data.language && (
               <>
-                <dt>Language</dt>
+                <dt>{t("detail.language")}</dt>
                 <dd>{languageName(data.language)}</dd>
               </>
             )}
-            <dt>Added</dt>
+            <dt>{t("detail.added")}</dt>
             <dd>{formatDate(data.added_at)}</dd>
-            <dt>Format</dt>
+            <dt>{t("detail.format")}</dt>
             <dd>{data.format.toUpperCase()}</dd>
-            <dt>Size</dt>
+            <dt>{t("detail.size")}</dt>
             <dd>{formatBytes(data.file_size)}</dd>
-            <dt>Chapters</dt>
+            <dt>{t("detail.chapters")}</dt>
             <dd>{data.section_count}</dd>
           </dl>
 

@@ -145,7 +145,7 @@ export async function discardOp(seq: number): Promise<void> {
   await refreshOutboxState();
 }
 
-/** Start the replay triggers: startup, online, visibility and a 30 s timer. */
+/** Start the replay triggers: startup, online, visibility and a 5 s timer. */
 export function startOutbox(): () => void {
   if (typeof window === "undefined") {
     return () => {};
@@ -174,7 +174,7 @@ export function startOutbox(): () => void {
     if (isOnline() && useOutbox.getState().ops.some((op) => !op.dead)) {
       void flushOutbox();
     }
-  }, 30_000);
+  }, 5_000);
 
   void refreshOutboxState();
   void flushOutbox();

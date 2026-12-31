@@ -24,11 +24,11 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   columns: 2,
 };
 
-const THEMES: Record<ThemeName, { fg: string; bg: string; link: string; label: string }> = {
-  paper: { fg: "#1c1c1e", bg: "#ffffff", link: "#007aff", label: "Paper" },
-  sepia: { fg: "#3a2e1f", bg: "#fbf0d9", link: "#8a5a00", label: "Sepia" },
-  gray: { fg: "#e5e5e7", bg: "#5c5c5f", link: "#a6c8ff", label: "Gray" },
-  night: { fg: "#b5b5ba", bg: "#000000", link: "#0a84ff", label: "Night" },
+const THEMES: Record<ThemeName, { fg: string; bg: string; link: string }> = {
+  paper: { fg: "#1c1c1e", bg: "#ffffff", link: "#007aff" },
+  sepia: { fg: "#3a2e1f", bg: "#fbf0d9", link: "#8a5a00" },
+  gray: { fg: "#e5e5e7", bg: "#5c5c5f", link: "#a6c8ff" },
+  night: { fg: "#b5b5ba", bg: "#000000", link: "#0a84ff" },
 };
 
 /** Wide margins mean a narrower text column on wide screens. */

@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Icon } from "../components/Icon";
 import type { FlatTocItem } from "./toc";
+import { usePanelDialog } from "./usePanelDialog";
 
 interface TocDrawerProps {
   items: FlatTocItem[];
@@ -10,20 +12,10 @@ interface TocDrawerProps {
 }
 
 export function TocDrawer({ items, activeHref, onSelect, onClose }: TocDrawerProps) {
+  const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    panel.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") {
-        return;
-      }
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  usePanelDialog(panel, onClose, { delay: 150 });
 
   return (
     <div
@@ -31,19 +23,22 @@ export function TocDrawer({ items, activeHref, onSelect, onClose }: TocDrawerPro
       className="reader__panel"
       role="dialog"
       aria-modal="true"
-      aria-label="Contents"
+      aria-label={t("reader.contents")}
       tabIndex={-1}
     >
       <header className="reader__panel-header">
-        <h2 className="reader__panel-title">Contents</h2>
-        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+        <h2 className="reader__panel-title">{t("reader.contents")}</h2>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
           <Icon name="close" size={15} />
         </button>
       </header>
 
-      {items.length === 0 && (
-        <p className="reader__panel-empty">This book has no table of contents.</p>
-      )}
+      {items.length === 0 && <p className="reader__panel-empty">{t("reader.contentsEmpty")}</p>}
 
       <ol>
         {items.map((item) => (

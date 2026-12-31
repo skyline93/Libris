@@ -1,3 +1,4 @@
+import i18n from "../i18n";
 import type { FoliateTocItem } from "./foliate-types";
 
 /** Resolve a foliate label, which is either a string or a language map. */
@@ -8,7 +9,9 @@ export function labelOf(label: FoliateTocItem["label"] | undefined, fallback = "
   if (typeof label === "string") {
     return label;
   }
-  return label.en ?? Object.values(label)[0] ?? fallback;
+  const language = i18n.language;
+  const short = language.split("-")[0] ?? language;
+  return label[language] ?? label[short] ?? label.en ?? Object.values(label)[0] ?? fallback;
 }
 
 export interface FlatTocItem {

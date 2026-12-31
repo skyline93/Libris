@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { useTranslation } from "react-i18next";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -16,11 +17,12 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = "Remove",
+  confirmLabel,
   busy = false,
   error = null,
   onConfirm,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -36,7 +38,7 @@ export function ConfirmDialog({
           <div className="ui-dialog__actions">
             <Dialog.Close asChild>
               <button type="button" className="button">
-                Cancel
+                {t("common.cancel")}
               </button>
             </Dialog.Close>
             <button
@@ -45,7 +47,7 @@ export function ConfirmDialog({
               disabled={busy}
               onClick={onConfirm}
             >
-              {confirmLabel}
+              {confirmLabel ?? t("common.remove")}
             </button>
           </div>
         </Dialog.Content>

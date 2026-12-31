@@ -1,5 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import type { TFunction } from "i18next";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { BookSummary, ReadingStatus } from "../api/client";
 import {
   useCollections,
@@ -9,6 +11,7 @@ import {
 } from "../api/queries";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon } from "../components/Icon";
+import { errorText } from "../i18n/errors";
 import { STATUS_OPTIONS } from "../lib/library";
 import { pushNotice } from "../store/notices";
 import { pinBook, unpinBook, useIsPinned } from "../store/pins";
@@ -19,12 +22,13 @@ interface BookMenuProps {
   onDeleted?: () => void;
 }
 
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : "Something went wrong.";
+function errorMessage(cause: unknown, t: TFunction): string {
+  return errorText(cause, t);
 }
 
 /** Per-book actions: reading status, collections and removal. */
 export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps) {
+  const { t } = useTranslation();
   const collections = useCollections();
   const updateBook = useUpdateBook();
   const toggleCollection = useToggleCollectionBook();
@@ -46,7 +50,7 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
         await pinBook(book);
       }
     } catch (cause) {
-      pushNotice(cause instanceof Error ? cause.message : "Couldn’t update the offline pin.");
+      pushNotice(cause instanceof Error ? errorText(cause, t) : t("book.pinFailed"));
     } finally {
       setPinBusy(false);
     }
@@ -59,8 +63,8 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
           <button
             type="button"
             className={variant === "cover" ? "book__menu-trigger" : "icon-button"}
-            aria-label={`Manage ${book.title}`}
-            title="Book actions"
+            aria-label={t("book.manage", { title: book.title })}
+            title={t("book.actions")}
           >
             <Icon name="ellipsis" size={16} />
           </button>
@@ -72,7 +76,9 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
             sideOffset={6}
             collisionPadding={12}
           >
-            <DropdownMenu.Label className="ui-menu__label">Reading status</DropdownMenu.Label>
+            <DropdownMenu.Label className="ui-menu__label">
+              {t("book.readingStatus")}
+            </DropdownMenu.Label>
             <DropdownMenu.RadioGroup
               value={book.status}
               onValueChange={(value) =>
@@ -85,7 +91,7 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
                   className="ui-menu__item"
                   value={option.value}
                 >
-                  {option.label}
+                  {t(option.labelKey)}
                   <DropdownMenu.ItemIndicator className="ui-menu__indicator">
                     <Icon name="check" size={14} />
                   </DropdownMenu.ItemIndicator>
@@ -94,20 +100,22 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
             </DropdownMenu.RadioGroup>
 
             <DropdownMenu.Separator className="ui-menu__separator" />
-            <DropdownMenu.Label className="ui-menu__label">Collections</DropdownMenu.Label>
+            <DropdownMenu.Label className="ui-menu__label">
+              {t("book.collections")}
+            </DropdownMenu.Label>
             {collections.isPending && (
               <DropdownMenu.Item className="ui-menu__item" disabled>
-                Loading…
+                {t("common.loading")}
               </DropdownMenu.Item>
             )}
             {collections.data?.length === 0 && (
               <DropdownMenu.Item className="ui-menu__item" disabled>
-                No collections
+                {t("book.noCollections")}
               </DropdownMenu.Item>
             )}
             {collections.isError && (
               <DropdownMenu.Item className="ui-menu__item" disabled>
-                Couldn’t load collections
+                {t("book.collectionsFailed")}
               </DropdownMenu.Item>
             )}
             {collections.data?.map((collection) => (
@@ -140,7 +148,7 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
                 void togglePin();
               }}
             >
-              {pinned ? "Remove Offline Pin" : "Pin for Offline"}
+              {pinned ? t("book.unpinOffline") : t("book.pinOffline")}
             </DropdownMenu.Item>
 
             <DropdownMenu.Separator className="ui-menu__separator" />
@@ -151,7 +159,7 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
                 setConfirming(true);
               }}
             >
-              Remove from Library
+              {t("book.removeFromLibrary")}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
@@ -165,9 +173,9 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
             setDeleteError(null);
           }
         }}
-        title={`Remove “${book.title}”?`}
-        description="The book will be removed from your library. This can’t be undone."
-        confirmLabel="Remove"
+        title={t("book.removeTitle", { title: book.title })}
+        description={t("book.removeBody")}
+        confirmLabel={t("book.removeConfirm")}
         busy={deleteBook.isPending}
         error={deleteError}
         onConfirm={() => {
@@ -176,7 +184,7 @@ export function BookMenu({ book, variant = "button", onDeleted }: BookMenuProps)
               setConfirming(false);
               onDeleted?.();
             },
-            onError: (cause) => setDeleteError(errorMessage(cause)),
+            onError: (cause) => setDeleteError(errorMessage(cause, t)),
           });
         }}
       />
