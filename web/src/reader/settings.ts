@@ -31,8 +31,11 @@ const THEMES: Record<ThemeName, { fg: string; bg: string; link: string; label: s
   night: { fg: "#b5b5ba", bg: "#000000", link: "#0a84ff", label: "Night" },
 };
 
-/** Wide margins mean a narrower text column. */
+/** Wide margins mean a narrower text column on wide screens. */
 const MEASURES: Record<MarginSize, number> = { narrow: 720, medium: 640, wide: 560 };
+
+/** On narrow screens the measure is wider than the viewport, so margins inset the stage. */
+const INSETS: Record<MarginSize, number> = { narrow: 6, medium: 20, wide: 36 };
 
 const STORAGE_KEY = "libris.reader.settings";
 
@@ -83,6 +86,11 @@ export function themeOptions() {
 /** The paginator's maximum inline size for the chosen margins. */
 export function marginWidth(margins: MarginSize) {
   return MEASURES[margins];
+}
+
+/** The horizontal page inset used on screens narrower than the measure. */
+export function marginInset(margins: MarginSize) {
+  return INSETS[margins];
 }
 
 /**

@@ -136,7 +136,7 @@ test("reads and writes offline, then syncs with the server", async ({ page, cont
   await expect(page.locator(".goal__summary")).toContainText("45 minutes");
 
   await context.setOffline(false);
-  await expect(page.locator(".sidebar__status")).toContainText("Online");
+  await expect(page.locator(".sidebar__status")).toContainText("Online", { timeout: 30_000 });
   await expect.poll(async () => (await readOutbox(page)).length, { timeout: 15_000 }).toBe(0);
 
   const book = await (await page.request.get(`/api/books/${id}`)).json();

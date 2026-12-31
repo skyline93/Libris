@@ -23,6 +23,9 @@ export interface FoliateRenderer extends HTMLElement {
   render?: () => void;
   next?: () => Promise<void>;
   goTo?: (target: unknown) => Promise<void>;
+  /** Current page and page count (the engine includes two sentinel pages). */
+  page?: number;
+  pages?: number;
 }
 
 export interface DrawAnnotationDetail {
@@ -44,6 +47,7 @@ export interface RelocateDetail {
   fraction: number | null;
   /** Why the engine relocated: page, snap, navigation, selection, anchor, scroll. */
   reason?: string;
+  section?: { current: number; total: number };
   tocItem?: { label?: string | Record<string, string>; href?: string };
   pageItem?: { label?: string };
   index?: number;
@@ -59,6 +63,7 @@ export interface FoliateView extends HTMLElement {
   goToFraction(fraction: number): Promise<void>;
   next(distance?: number): Promise<void>;
   getCFI(index: number, range: Range): string;
+  getSectionFractions?: () => number[];
   deselect?: () => void;
   addAnnotation(
     annotation: { value: string; color?: string | null },
