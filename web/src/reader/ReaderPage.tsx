@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
 import { nextTimestamp } from "../store/clock";
@@ -8,14 +8,13 @@ import { deleteAnnotation, saveAnnotation } from "../store/mutations";
 import { pushNotice } from "../store/notices";
 import { pinBook, unpinBook, useIsPinned } from "../store/pins";
 import { buildAnnotation, buildBookmark } from "./annotations";
-import type { FoliateView, RelocateDetail } from "./foliate-types";
 import { NotesDrawer } from "./NotesDrawer";
 import { ReaderChrome } from "./ReaderChrome";
-import { ReaderView, type SelectionPoint } from "./ReaderView";
+import { ReaderController } from "./ReaderController";
+import { ReaderView } from "./ReaderView";
 import { SelectionPopover } from "./SelectionPopover";
 import { themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
-import { flattenToc, labelOf } from "./toc";
 import { useChromeIdle } from "./useChromeIdle";
 import { useProgressSaver } from "./useProgressSaver";
 import { useReaderKeys } from "./useReaderKeys";
@@ -59,34 +58,52 @@ export function ReaderPage() {
   });
 
   const { settings, patchSettings } = useReaderSettings(book.data?.reader_overrides);
+  const [controller] = useState(() => new ReaderController());
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    controller.getSnapshot,
+  );
+  const { location, selection, toc, error } = snapshot;
 
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [location, setLocation] = useState<{
-    fraction: number;
-    label: string;
-    href: string | null;
-  }>({
-    fraction: 0,
-    label: "",
-    href: null,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [selection, setSelection] = useState<SelectionPoint | null>(null);
-  const [currentCfi, setCurrentCfi] = useState<string | null>(null);
-  const view = useRef<FoliateView | null>(null);
-  const [toc, setToc] = useState<ReturnType<typeof flattenToc>>([]);
+  // Freeze the target once the saved position is known. Progress writes update
+  // the query cache; reacting to that would reopen the book mid-read.
+  const [initialTarget, setInitialTarget] = useState<string | null | undefined>(undefined);
+
   const saver = useProgressSaver(id);
   const pinned = useIsPinned(id);
+  const recordProgress = saver.record;
 
   useEffect(() => {
     document.title = `${book.data?.title ?? "Reading"} — Libris`;
   }, [book.data?.title]);
 
+  useEffect(() => {
+    if (initialTarget !== undefined || progress.isPending) {
+      return;
+    }
+    setInitialTarget(section ?? progress.data?.cfi ?? null);
+  }, [initialTarget, progress.isPending, progress.data, section]);
+
+  // Only meaningful location changes reach this effect; the controller coalesces
+  // engine relocations and ignores reflows that do not change the position.
+  useEffect(() => {
+    if (!location.cfi || !Number.isFinite(location.fraction)) {
+      return;
+    }
+    recordProgress({
+      cfi: location.cfi,
+      fraction: location.fraction,
+      tocItem: location.href ? { href: location.href, label: location.label } : undefined,
+    });
+  }, [location, recordProgress]);
+
   const annotations = annotationsQuery.data ?? [];
-  const bookmarkHere = currentCfi
-    ? annotations.find((item) => item.kind === "bookmark" && item.cfi === currentCfi)
+  const bookmarkHere = location.cfi
+    ? annotations.find((item) => item.kind === "bookmark" && item.cfi === location.cfi)
     : undefined;
 
   const createHighlight = (color: HighlightColor, note: string | null) => {
@@ -94,12 +111,11 @@ export function ReaderPage() {
       return;
     }
     void saveAnnotation(buildAnnotation(id, color, selection, note, nextTimestamp()));
-    setSelection(null);
-    window.getSelection()?.removeAllRanges();
+    controller.clearSelection();
   };
 
   const toggleBookmark = () => {
-    if (!currentCfi) {
+    if (!location.cfi) {
       return;
     }
     if (bookmarkHere) {
@@ -109,7 +125,7 @@ export function ReaderPage() {
     void saveAnnotation(
       buildBookmark(
         id,
-        currentCfi,
+        location.cfi,
         location.label,
         location.href,
         location.fraction,
@@ -134,30 +150,20 @@ export function ReaderPage() {
     }
   };
 
-  const onRelocate = (detail: RelocateDetail) => {
-    setCurrentCfi(detail.cfi);
-    setSelection(null);
-    setLocation({
-      fraction: detail.fraction ?? 0,
-      label: labelOf(detail.tocItem?.label),
-      href: detail.tocItem?.href ?? null,
-    });
-    saver.record(detail);
-  };
-
   const closeOverlays = useCallback(() => {
     setShowToc(false);
     setShowNotes(false);
     setAppearanceOpen(false);
-    setSelection(null);
-  }, []);
+    controller.clearSelection();
+  }, [controller]);
 
-  useReaderKeys(view, closeOverlays);
+  useReaderKeys(controller, closeOverlays);
 
   const overlayOpen = showToc || showNotes || appearanceOpen || selection !== null;
   const chromeVisible = useChromeIdle(overlayOpen);
 
-  const ready = !book.isPending && !progress.isPending && !file.isPending;
+  const ready =
+    !book.isPending && !progress.isPending && !file.isPending && initialTarget !== undefined;
 
   const theme = themeColors(settings.theme);
   const percent = Math.round(location.fraction * 100);
@@ -166,7 +172,7 @@ export function ReaderPage() {
   if ((book.isError && !book.data) || file.isError) {
     return (
       <div className="reader reader--message">
-        <p>{error ?? fileError ?? "Could not open this book."}</p>
+        <p>{fileError ?? "Could not open this book."}</p>
         <Link className="button" to={`/books/${id}`}>
           Back to Book
         </Link>
@@ -213,7 +219,7 @@ export function ReaderPage() {
           setShowToc(false);
           setAppearanceOpen(false);
         }}
-        onGoToFraction={(value) => void view.current?.goToFraction(value)}
+        onGoToFraction={(value) => void controller.goToFraction(value)}
         onChangeSettings={patchSettings}
         onAppearanceOpenChange={(open) => {
           setAppearanceOpen(open);
@@ -233,27 +239,21 @@ export function ReaderPage() {
       <main className="reader__content">
         {ready && file.data && (
           <ReaderView
+            controller={controller}
             blob={file.data}
-            initialTarget={section ?? progress.data?.cfi ?? null}
+            initialTarget={initialTarget ?? null}
             settings={settings}
             annotations={annotations}
-            onRelocate={onRelocate}
-            onSelect={setSelection}
-            onReady={(element) => {
-              view.current = element;
-              setToc(flattenToc(element.book?.toc));
-            }}
-            onError={setError}
           />
         )}
-        {!ready && <p className="reader__loading">Opening…</p>}
+        {(!ready || snapshot.status === "opening") && <p className="reader__loading">Opening…</p>}
 
         {showToc && (
           <TocDrawer
             items={toc}
             activeHref={location.href}
             onSelect={(href) => {
-              void view.current?.goTo(href);
+              void controller.goTo(href);
               setShowToc(false);
             }}
             onClose={() => setShowToc(false)}
@@ -263,7 +263,7 @@ export function ReaderPage() {
           <NotesDrawer
             annotations={annotations}
             onSelect={(annotation) => {
-              void view.current?.goTo(annotation.cfi);
+              void controller.goTo(annotation.cfi);
               setShowNotes(false);
             }}
             onDelete={(annotation) => void deleteAnnotation(annotation)}
@@ -276,7 +276,7 @@ export function ReaderPage() {
             x={selection.x}
             y={selection.y}
             onCreate={createHighlight}
-            onDismiss={() => setSelection(null)}
+            onDismiss={() => controller.clearSelection()}
           />
         )}
       </main>

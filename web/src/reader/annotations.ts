@@ -24,6 +24,12 @@ export interface NewAnnotation {
   fraction: number;
 }
 
+/** A selection plus the viewport point where its popover should appear. */
+export interface SelectionPoint extends NewAnnotation {
+  x: number;
+  y: number;
+}
+
 export function buildAnnotation(
   bookId: string,
   color: HighlightColor,
