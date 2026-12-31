@@ -160,7 +160,16 @@ export function ReaderPage() {
   useReaderKeys(controller, closeOverlays);
 
   const overlayOpen = showToc || showNotes || appearanceOpen || selection !== null;
-  const chromeVisible = useChromeIdle(overlayOpen);
+  const {
+    visible: chromeVisible,
+    toggle: toggleChrome,
+    hide: hideChrome,
+  } = useChromeIdle(overlayOpen);
+
+  useEffect(() => {
+    controller.setChromeHandlers({ onCenterTap: toggleChrome, onPageTurned: hideChrome });
+    return () => controller.setChromeHandlers(null);
+  }, [controller, toggleChrome, hideChrome]);
 
   const ready =
     !book.isPending && !progress.isPending && !file.isPending && initialTarget !== undefined;

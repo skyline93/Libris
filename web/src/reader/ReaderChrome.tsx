@@ -1,3 +1,4 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Popover from "@radix-ui/react-popover";
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
@@ -60,106 +61,127 @@ export function ReaderChrome({
 
   return (
     <>
-      <header className={visible ? "reader__bar" : "reader__bar reader__bar--hidden"}>
-        <Link
-          to={`/books/${bookId}`}
-          className="reader__back"
-          aria-label="Back to book"
-          title="Back to book"
-        >
-          <Icon name="chevron-left" size={18} />
-        </Link>
+      <div
+        className={visible ? "reader-chrome" : "reader-chrome reader-chrome--hidden"}
+        aria-hidden={!visible}
+        inert={!visible}
+      >
+        <div className="reader__float-top">
+          <Link
+            to={`/books/${bookId}`}
+            className="reader__float-button reader__float-back"
+            aria-label="Back to book"
+            title="Back to book"
+          >
+            <Icon name="chevron-left" size={20} />
+          </Link>
 
-        <div className="reader__title">
-          <p className="reader__book">{title}</p>
-          {chapter && <p className="reader__chapter">{chapter}</p>}
+          <div className="reader__float-actions">
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className="reader__float-button"
+                  aria-label="Reader menu"
+                  title="Reader menu"
+                >
+                  <Icon name="ellipsis" size={20} />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="ui-menu reader-menu"
+                  align="end"
+                  sideOffset={8}
+                  collisionPadding={12}
+                >
+                  <DropdownMenu.Item className="ui-menu__item" onSelect={onToggleToc}>
+                    <Icon name="toc" size={16} />
+                    Contents
+                    {tocOpen && <span className="reader-menu__state">Open</span>}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item className="ui-menu__item" onSelect={onToggleNotes}>
+                    <Icon name="note" size={16} />
+                    Notes
+                    {notesOpen && <span className="reader-menu__state">Open</span>}
+                  </DropdownMenu.Item>
+
+                  <DropdownMenu.Separator className="ui-menu__separator" />
+
+                  <DropdownMenu.CheckboxItem
+                    className="ui-menu__item"
+                    checked={bookmarked}
+                    onCheckedChange={onToggleBookmark}
+                  >
+                    <Icon name="bookmark" size={16} filled={bookmarked} />
+                    {bookmarked ? "Remove bookmark" : "Add bookmark"}
+                    <DropdownMenu.ItemIndicator className="ui-menu__indicator">
+                      <Icon name="check" size={14} />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.CheckboxItem>
+                  <DropdownMenu.CheckboxItem
+                    className="ui-menu__item"
+                    checked={pinned}
+                    onCheckedChange={onTogglePin}
+                  >
+                    <Icon name="pin" size={16} filled={pinned} />
+                    {pinned ? "Remove offline pin" : "Pin for offline reading"}
+                    <DropdownMenu.ItemIndicator className="ui-menu__indicator">
+                      <Icon name="check" size={14} />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.CheckboxItem>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+
+            <Popover.Root open={appearanceOpen} onOpenChange={onAppearanceOpenChange}>
+              <Popover.Trigger asChild>
+                <button
+                  type="button"
+                  className={
+                    appearanceOpen
+                      ? "reader__float-button reader__float-aa reader__float-button--active"
+                      : "reader__float-button reader__float-aa"
+                  }
+                  aria-label="Appearance"
+                  title="Appearance"
+                >
+                  Aa
+                </button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  className="ui-popover reader-popover"
+                  align="end"
+                  sideOffset={8}
+                  collisionPadding={12}
+                  style={popoverStyle}
+                >
+                  <AppearanceMenu settings={settings} onChange={onChangeSettings} />
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </div>
         </div>
 
-        <div className="reader__actions">
-          <button
-            type="button"
-            className={pinned ? "reader__icon reader__icon--active" : "reader__icon"}
-            aria-label={pinned ? "Remove offline pin" : "Pin for offline reading"}
-            aria-pressed={pinned}
-            title={pinned ? "Remove offline pin" : "Pin for offline reading"}
-            onClick={onTogglePin}
-          >
-            <Icon name="pin" size={17} filled={pinned} />
-          </button>
-          <button
-            type="button"
-            className={bookmarked ? "reader__icon reader__icon--active" : "reader__icon"}
-            aria-label={bookmarked ? "Remove bookmark" : "Add bookmark"}
-            aria-pressed={bookmarked}
-            title={bookmarked ? "Remove bookmark" : "Add bookmark"}
-            onClick={onToggleBookmark}
-          >
-            <Icon name="bookmark" size={17} filled={bookmarked} />
-          </button>
-          <button
-            type="button"
-            className={notesOpen ? "reader__icon reader__icon--active" : "reader__icon"}
-            aria-label="Notes"
-            aria-expanded={notesOpen}
-            title="Notes"
-            onClick={onToggleNotes}
-          >
-            <Icon name="note" size={17} />
-          </button>
-          <button
-            type="button"
-            className={tocOpen ? "reader__icon reader__icon--active" : "reader__icon"}
-            aria-label="Contents"
-            aria-expanded={tocOpen}
-            title="Contents"
-            onClick={onToggleToc}
-          >
-            <Icon name="toc" size={17} />
-          </button>
-          <Popover.Root open={appearanceOpen} onOpenChange={onAppearanceOpenChange}>
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                className={
-                  appearanceOpen
-                    ? "reader__icon reader__aa reader__icon--active"
-                    : "reader__icon reader__aa"
-                }
-                aria-label="Appearance"
-                title="Appearance"
-              >
-                Aa
-              </button>
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Content
-                className="ui-popover reader-popover"
-                align="end"
-                sideOffset={8}
-                collisionPadding={12}
-                style={popoverStyle}
-              >
-                <AppearanceMenu settings={settings} onChange={onChangeSettings} />
-              </Popover.Content>
-            </Popover.Portal>
-          </Popover.Root>
+        <div className="reader__float-bottom">
+          <span className="reader__bottom-label" title={chapter ? `${title} — ${chapter}` : title}>
+            <span className="reader__bottom-book">{title}</span>
+            {chapter && <span className="reader__bottom-chapter">{chapter}</span>}
+          </span>
+          <input
+            className="reader__slider"
+            type="range"
+            min={0}
+            max={1}
+            step={0.001}
+            value={fraction}
+            aria-label="Reading position"
+            onChange={(event) => onGoToFraction(Number(event.target.value))}
+          />
+          <span className="reader__percent">{percent}%</span>
         </div>
-      </header>
-
-      <footer className={visible ? "reader__footer" : "reader__footer reader__footer--hidden"}>
-        {chapter && <span className="reader__chapter-label">{chapter}</span>}
-        <input
-          className="reader__slider"
-          type="range"
-          min={0}
-          max={1}
-          step={0.001}
-          value={fraction}
-          aria-label="Reading position"
-          onChange={(event) => onGoToFraction(Number(event.target.value))}
-        />
-        <span className="reader__percent">{percent}%</span>
-      </footer>
+      </div>
 
       <div className="reader__progress" style={{ width: `${percent}%` }} aria-hidden="true" />
     </>

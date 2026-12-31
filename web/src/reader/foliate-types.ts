@@ -13,9 +13,13 @@ export interface FoliateBook {
   dir?: string;
 }
 
+export interface FoliateOverlayer {
+  hitTest: (point: { x: number; y: number }) => [string, Range] | [];
+}
+
 export interface FoliateRenderer extends HTMLElement {
   setStyles?: (styles: string) => void;
-  getContents?: () => { doc: Document }[];
+  getContents?: () => { doc: Document; index?: number; overlayer?: FoliateOverlayer }[];
   render?: () => void;
   next?: () => Promise<void>;
   goTo?: (target: unknown) => Promise<void>;
