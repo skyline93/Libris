@@ -73,7 +73,7 @@ fn sorts_and_filters_the_library() {
             &alpha,
             &BookPatch {
                 status: Some("want".to_owned()),
-                title: None,
+                ..BookPatch::default()
             },
         )
         .expect("update");
@@ -132,16 +132,21 @@ fn changes_status_and_title() {
     let id = add_book(&state, "Old", "Yan");
     let conn = state.db.conn().expect("conn");
 
-    let updated = repo::update(
+    let updated = match repo::update(
         &conn,
         &id,
         &BookPatch {
             status: Some("finished".to_owned()),
             title: Some("  New Title ".to_owned()),
+            ..BookPatch::default()
         },
     )
     .expect("update")
-    .expect("book");
+    .expect("book")
+    {
+        repo::Outcome::Saved(book) => book,
+        repo::Outcome::Stale(_) => panic!("a fresh write must be saved"),
+    };
     assert_eq!(updated.title, "New Title");
     assert_eq!(updated.sort_title, "new title");
     assert_eq!(updated.status, "finished");
@@ -151,9 +156,71 @@ fn changes_status_and_title() {
         &id,
         &BookPatch {
             status: Some("bogus".to_owned()),
-            title: None,
+            ..BookPatch::default()
         },
     )
     .expect_err("invalid status");
     assert!(matches!(error, AppError::Request { status, .. } if status == 400));
+}
+
+#[test]
+fn book_updates_keep_the_newest_write_and_overrides() {
+    let dir = TempDir::new().expect("tempdir");
+    let app = state(&dir);
+    let id = add_book(&app, "Old", "Yan");
+    let conn = app.db.conn().expect("conn");
+    let base = libris_server::state::now_ms();
+
+    let saved = repo::update(
+        &conn,
+        &id,
+        &BookPatch {
+            status: Some("want".to_owned()),
+            reader_overrides: Some(serde_json::json!({ "theme": "night" })),
+            updated_at: Some(base + 2_000),
+            ..BookPatch::default()
+        },
+    )
+    .expect("update")
+    .expect("book");
+    let saved = match saved {
+        repo::Outcome::Saved(book) => book,
+        repo::Outcome::Stale(_) => panic!("a fresh write must be saved"),
+    };
+    assert_eq!(
+        saved.reader_overrides,
+        Some(serde_json::json!({ "theme": "night" }))
+    );
+
+    let stale = repo::update(
+        &conn,
+        &id,
+        &BookPatch {
+            status: Some("finished".to_owned()),
+            updated_at: Some(base + 1_000),
+            ..BookPatch::default()
+        },
+    )
+    .expect("update")
+    .expect("book");
+    match stale {
+        repo::Outcome::Stale(current) => assert_eq!(current.status, "want"),
+        repo::Outcome::Saved(_) => panic!("an older write must not replace a newer book"),
+    }
+
+    let cleared = repo::update(
+        &conn,
+        &id,
+        &BookPatch {
+            reader_overrides: Some(serde_json::json!({})),
+            updated_at: Some(base + 3_000),
+            ..BookPatch::default()
+        },
+    )
+    .expect("update")
+    .expect("book");
+    match cleared {
+        repo::Outcome::Saved(book) => assert_eq!(book.reader_overrides, None),
+        repo::Outcome::Stale(_) => panic!("clearing overrides must be saved"),
+    }
 }

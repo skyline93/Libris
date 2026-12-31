@@ -2,9 +2,11 @@
 
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::books::epub_meta::TocItem;
 use crate::error::{AppError, Result};
+use crate::state::corrected_timestamp;
 
 /// One row in the library grid.
 #[derive(Debug, Serialize)]
@@ -25,6 +27,10 @@ pub struct BookSummary {
     pub added_at: i64,
     /// When the book was last opened, in Unix milliseconds.
     pub last_opened_at: Option<i64>,
+    /// Time of the last edit, from the client's corrected clock.
+    pub updated_at: i64,
+    /// Per-book reader appearance overrides, when set.
+    pub reader_overrides: Option<Value>,
 }
 
 /// Everything the reader needs to open a book.
@@ -81,7 +87,7 @@ pub struct NewBook<'a> {
 }
 
 const SUMMARY_COLUMNS: &str = "b.id, b.title, b.sort_title, b.authors, b.status, b.cover_ext, \
-                               b.added_at, p.last_opened_at";
+                               b.added_at, p.last_opened_at, b.updated_at, b.reader_overrides";
 
 /// Reading statuses a book can have.
 pub const STATUSES: [&str; 4] = ["none", "want", "reading", "finished"];
@@ -108,12 +114,26 @@ pub struct ListQuery {
 }
 
 /// Fields a client may change on a book.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct BookPatch {
     /// New reading status.
     pub status: Option<String>,
     /// New title.
     pub title: Option<String>,
+    /// Per-book reader appearance overrides; an empty object clears them.
+    pub reader_overrides: Option<Value>,
+    /// Time of the edit, from the client's corrected clock. Defaults to the
+    /// server time when absent.
+    pub updated_at: Option<i64>,
+}
+
+/// What happened to a book update.
+#[derive(Debug)]
+pub enum Outcome {
+    /// The write was stored.
+    Saved(BookSummary),
+    /// The write was older than the stored row; the current row is returned.
+    Stale(BookSummary),
 }
 
 /// Find a live book whose content hash matches.
@@ -206,7 +226,7 @@ pub fn get_summary(conn: &Connection, id: &str) -> Result<Option<BookSummary>> {
     Ok(book)
 }
 
-/// Change a book's status or title.
+/// Change a book's status, title or reader overrides, keeping the newest write.
 ///
 /// Returns `None` when the book does not exist.
 ///
@@ -214,7 +234,7 @@ pub fn get_summary(conn: &Connection, id: &str) -> Result<Option<BookSummary>> {
 ///
 /// Returns a `400` error for an unknown status, or an internal error when the
 /// update fails.
-pub fn update(conn: &Connection, id: &str, patch: &BookPatch) -> Result<Option<BookSummary>> {
+pub fn update(conn: &Connection, id: &str, patch: &BookPatch) -> Result<Option<Outcome>> {
     if let Some(status) = patch.status.as_deref()
         && !STATUSES.contains(&status)
     {
@@ -227,25 +247,46 @@ pub fn update(conn: &Connection, id: &str, patch: &BookPatch) -> Result<Option<B
     let Some(existing) = get_summary(conn, id)? else {
         return Ok(None);
     };
+    let now = crate::state::now_ms();
+    let updated_at = patch
+        .updated_at
+        .map_or(now, |timestamp| corrected_timestamp(timestamp, now));
+    if updated_at < existing.updated_at {
+        return Ok(Some(Outcome::Stale(existing)));
+    }
+
     let title = patch
         .title
         .as_deref()
         .map(str::trim)
         .filter(|title| !title.is_empty())
         .unwrap_or(&existing.title);
-    let now = crate::state::now_ms();
+    let reader_overrides = match &patch.reader_overrides {
+        None => existing.reader_overrides.as_ref().map(ToString::to_string),
+        Some(Value::Object(map)) if map.is_empty() => None,
+        Some(Value::Null) => None,
+        Some(value) => Some(value.to_string()),
+    };
     conn.execute(
         "UPDATE books SET
            title = ?2,
            sort_title = ?3,
            status = COALESCE(?4, status),
            finished_at = CASE WHEN ?4 IS NULL THEN finished_at
-                              WHEN ?4 = 'finished' THEN ?5 ELSE NULL END,
+                              WHEN ?4 = 'finished' THEN COALESCE(finished_at, ?5) ELSE NULL END,
+           reader_overrides = ?6,
            updated_at = ?5
          WHERE id = ?1 AND deleted_at IS NULL",
-        params![id, title, title.to_lowercase(), patch.status, now],
+        params![
+            id,
+            title,
+            title.to_lowercase(),
+            patch.status,
+            updated_at,
+            reader_overrides
+        ],
     )?;
-    get_summary(conn, id)
+    Ok(get_summary(conn, id)?.map(Outcome::Saved))
 }
 
 /// Fetch one live book with its detail fields.
@@ -263,20 +304,20 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<BookDetail>> {
     let mut stmt = conn.prepare(&sql)?;
     let detail = stmt
         .query_row([id], |row| {
-            let toc: Option<String> = row.get(15)?;
+            let toc: Option<String> = row.get(17)?;
             Ok(BookDetail {
                 summary: map_summary(row)?,
-                format: row.get(8)?,
-                file_size: row.get(9)?,
-                file_hash: row.get(10)?,
-                language: row.get(11)?,
-                publisher: row.get(12)?,
-                published_at: row.get(13)?,
-                description: row.get(14)?,
+                format: row.get(10)?,
+                file_size: row.get(11)?,
+                file_hash: row.get(12)?,
+                language: row.get(13)?,
+                publisher: row.get(14)?,
+                published_at: row.get(15)?,
+                description: row.get(16)?,
                 toc: toc
                     .and_then(|json| serde_json::from_str(&json).ok())
                     .unwrap_or_default(),
-                section_count: row.get(16)?,
+                section_count: row.get(18)?,
             })
         })
         .optional()?;
@@ -327,6 +368,8 @@ pub fn insert(conn: &Connection, new: &NewBook<'_>) -> Result<BookSummary> {
         cover_ext: new.cover_ext.map(ToOwned::to_owned),
         added_at: now,
         last_opened_at: None,
+        updated_at: now,
+        reader_overrides: None,
     })
 }
 
@@ -375,6 +418,7 @@ pub fn unindexed_books(conn: &Connection) -> Result<Vec<(String, String)>> {
 
 fn map_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<BookSummary> {
     let authors: String = row.get(3)?;
+    let reader_overrides: Option<String> = row.get(9)?;
     Ok(BookSummary {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -384,5 +428,7 @@ fn map_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<BookSummary> {
         cover_ext: row.get(5)?,
         added_at: row.get(6)?,
         last_opened_at: row.get(7)?,
+        updated_at: row.get(8)?,
+        reader_overrides: reader_overrides.and_then(|json| serde_json::from_str(&json).ok()),
     })
 }

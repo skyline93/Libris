@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+use crate::state::{corrected_timestamp, now_ms};
 
 /// Stored progress for one book.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,7 +80,7 @@ pub enum Outcome {
 ///
 /// Returns a `404` for an unknown book, or an internal error when the database
 /// fails.
-pub fn upsert(conn: &Connection, book_id: &str, update: ProgressUpdate) -> Result<Outcome> {
+pub fn upsert(conn: &Connection, book_id: &str, mut update: ProgressUpdate) -> Result<Outcome> {
     let exists = conn.query_row(
         "SELECT 1 FROM books WHERE id = ?1 AND deleted_at IS NULL",
         [book_id],
@@ -89,18 +90,26 @@ pub fn upsert(conn: &Connection, book_id: &str, update: ProgressUpdate) -> Resul
         return Err(AppError::not_found("book not found"));
     }
 
+    let now = now_ms();
+    update.updated_at = corrected_timestamp(update.updated_at, now);
+
     let current = get(conn, book_id)?;
-    if let Some(current) = &current
-        && update.updated_at < current.updated_at
-    {
-        return Ok(Outcome::Stale(current.clone()));
+    if let Some(current) = &current {
+        if update.updated_at < current.updated_at {
+            return Ok(Outcome::Stale(current.clone()));
+        }
+        // A replayed write carries the same timestamp; its time was already
+        // counted, so return the stored row instead of adding it twice.
+        if update.updated_at == current.updated_at {
+            return Ok(Outcome::Saved(current.clone()));
+        }
     }
 
     let spent = current
         .as_ref()
         .map_or(0, |progress| progress.time_spent_sec)
         + update.time_spent_sec.max(0);
-    let opened_at = crate::state::now_ms();
+    let opened_at = now;
 
     conn.execute(
         "INSERT INTO progress (book_id, cfi, section_href, fraction, time_spent_sec,
@@ -141,10 +150,14 @@ fn update_book_status(conn: &Connection, book_id: &str, fraction: f64) -> Result
     } else {
         "reading"
     };
+    // Derived from progress, so it must not move `books.updated_at`: an
+    // offline status edit compares against that timestamp.
     conn.execute(
-        "UPDATE books SET status = ?2, updated_at = ?3
+        "UPDATE books SET status = ?2,
+                finished_at = CASE WHEN ?2 = 'finished' THEN COALESCE(finished_at, ?3)
+                                   ELSE NULL END
          WHERE id = ?1 AND deleted_at IS NULL AND (status = 'none' OR status = 'want' OR ?2 = 'finished')",
-        params![book_id, status, crate::state::now_ms()],
+        params![book_id, status, now_ms()],
     )?;
     Ok(())
 }

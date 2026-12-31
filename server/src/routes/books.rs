@@ -63,16 +63,25 @@ async fn list(
     Ok(Json(serde_json::json!({ "books": books })))
 }
 
-/// Change a book's status or title.
+/// Change a book's status, title or reader overrides.
 async fn update(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(patch): Json<repo::BookPatch>,
-) -> Result<Json<repo::BookSummary>> {
+) -> Result<Response> {
     let conn = state.db.conn()?;
-    repo::update(&conn, &id, &patch)?
-        .map(Json)
-        .ok_or_else(|| AppError::not_found("book not found"))
+    match repo::update(&conn, &id, &patch)? {
+        Some(repo::Outcome::Saved(book)) => Ok(Json(book).into_response()),
+        Some(repo::Outcome::Stale(current)) => Ok((
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "error": { "code": "stale_write", "message": "a newer version was already saved" },
+                "book": current,
+            })),
+        )
+            .into_response()),
+        None => Err(AppError::not_found("book not found")),
+    }
 }
 
 /// Import an EPUB from the request body.
@@ -159,8 +168,24 @@ async fn cover(State(state): State<AppState>, Path(id): Path<String>) -> Result<
     let bytes = tokio::fs::read(&path)
         .await
         .map_err(|_| AppError::not_found("cover file is missing"))?;
+    let etag = HeaderValue::from_str(&format!("\"{}-cover\"", book.file_hash))
+        .unwrap_or(HeaderValue::from_static("\"0\""));
 
-    Ok(([(header::CONTENT_TYPE, media_type_for(&ext))], bytes).into_response())
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(media_type_for(&ext)),
+            ),
+            (header::ETAG, etag),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, max-age=31536000, immutable"),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 fn media_type_for(ext: &str) -> &'static str {

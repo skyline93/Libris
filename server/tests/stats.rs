@@ -84,13 +84,19 @@ fn settings_start_with_a_default_goal_and_are_replaced() {
     assert_eq!(defaults.settings.daily_goal_minutes, 30);
     assert_eq!(defaults.updated_at, 0);
 
-    let saved = settings::save(
+    let saved = match settings::save(
         &conn,
         &Update {
             daily_goal_minutes: 45,
+            reader: None,
+            updated_at: None,
         },
     )
-    .expect("save");
+    .expect("save")
+    {
+        settings::Outcome::Saved(saved) => saved,
+        settings::Outcome::Stale(_) => panic!("a fresh write must be saved"),
+    };
     assert_eq!(saved.settings.daily_goal_minutes, 45);
     let stored = settings::get(&conn).expect("get");
     assert_eq!(stored.settings.daily_goal_minutes, 45);
@@ -100,8 +106,62 @@ fn settings_start_with_a_default_goal_and_are_replaced() {
         &conn,
         &Update {
             daily_goal_minutes: 0,
+            reader: None,
+            updated_at: None,
         },
     )
     .expect_err("invalid goal");
     assert!(matches!(error, AppError::Request { status, .. } if status == 400));
+}
+
+#[test]
+fn settings_keep_the_newest_write() {
+    let dir = TempDir::new().expect("tempdir");
+    let app = state(&dir);
+    let conn = app.db.conn().expect("conn");
+    let base = libris_server::state::now_ms();
+
+    settings::save(
+        &conn,
+        &Update {
+            daily_goal_minutes: 30,
+            reader: None,
+            updated_at: Some(1_000),
+        },
+    )
+    .expect("skewed");
+    let stored = settings::get(&conn).expect("get");
+    assert_eq!(stored.settings.daily_goal_minutes, 30);
+    assert!(stored.updated_at > 1_000_000);
+
+    let newer = settings::save(
+        &conn,
+        &Update {
+            daily_goal_minutes: 45,
+            reader: Some(serde_json::json!({ "fontSize": 20 })),
+            updated_at: Some(base + 2_000),
+        },
+    )
+    .expect("newer");
+    assert!(matches!(newer, settings::Outcome::Saved(_)));
+
+    let older = settings::save(
+        &conn,
+        &Update {
+            daily_goal_minutes: 60,
+            reader: None,
+            updated_at: Some(base + 1_000),
+        },
+    )
+    .expect("older");
+    match older {
+        settings::Outcome::Stale(current) => {
+            assert_eq!(current.settings.daily_goal_minutes, 45);
+            assert_eq!(
+                current.settings.reader,
+                Some(serde_json::json!({ "fontSize": 20 }))
+            );
+        }
+        settings::Outcome::Saved(_) => panic!("an older write must not replace newer settings"),
+    }
 }
