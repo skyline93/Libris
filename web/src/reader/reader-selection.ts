@@ -27,6 +27,7 @@ export function watchDocumentSelection({
     const target = event.target as HTMLElement | null;
     if (
       event.defaultPrevented ||
+      event.shiftKey ||
       !FORWARDED_KEYS.has(event.key) ||
       target?.closest("input, textarea, select, button, a, [contenteditable='true']")
     ) {
@@ -72,6 +73,25 @@ export function watchDocumentSelection({
       }
       onSelect(readSelection(doc, index, view));
     }, 10);
+  });
+
+  let selectionTimer: number | null = null;
+  doc.addEventListener("selectionchange", () => {
+    if (selectionTimer !== null) {
+      window.clearTimeout(selectionTimer);
+    }
+    selectionTimer = window.setTimeout(() => {
+      selectionTimer = null;
+      if (!isCurrent()) {
+        return;
+      }
+      const selection = doc.getSelection();
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+        onSelect(null);
+        return;
+      }
+      onSelect(readSelection(doc, index, view));
+    }, 180);
   });
 }
 

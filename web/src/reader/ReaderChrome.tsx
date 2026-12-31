@@ -1,6 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Popover from "@radix-ui/react-popover";
 import type { CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Icon } from "../components/Icon";
 import { AppearanceMenu } from "./AppearanceMenu";
@@ -9,6 +10,7 @@ import type { SettingsScope } from "./useReaderSettings";
 
 interface ReaderChromeProps {
   bookId: string;
+  backTo?: string | null;
   title: string;
   chapter: string;
   visible: boolean;
@@ -37,6 +39,7 @@ interface ReaderChromeProps {
 
 export function ReaderChrome({
   bookId,
+  backTo,
   title,
   chapter,
   visible,
@@ -62,6 +65,7 @@ export function ReaderChrome({
   onChangeScope,
   onAppearanceOpenChange,
 }: ReaderChromeProps) {
+  const { t } = useTranslation();
   const popoverStyle = {
     "--reader-bg": theme.bg,
     "--reader-fg": theme.fg,
@@ -79,10 +83,10 @@ export function ReaderChrome({
       >
         <div className="reader__float-top">
           <Link
-            to={`/books/${bookId}`}
+            to={backTo ?? `/books/${bookId}`}
             className="reader__float-button reader__float-back"
-            aria-label="Back to book"
-            title="Back to book"
+            aria-label={t("reader.back")}
+            title={t("reader.back")}
           >
             <Icon name="chevron-left" size={20} />
           </Link>
@@ -93,8 +97,8 @@ export function ReaderChrome({
                 <button
                   type="button"
                   className="reader__float-button"
-                  aria-label="Reader menu"
-                  title="Reader menu"
+                  aria-label={t("reader.menu")}
+                  title={t("reader.menu")}
                 >
                   <Icon name="ellipsis" size={20} />
                 </button>
@@ -108,13 +112,15 @@ export function ReaderChrome({
                 >
                   <DropdownMenu.Item className="ui-menu__item" onSelect={onToggleToc}>
                     <Icon name="toc" size={16} />
-                    Contents
-                    {tocOpen && <span className="reader-menu__state">Open</span>}
+                    {t("reader.contents")}
+                    {tocOpen && <span className="reader-menu__state">{t("reader.openState")}</span>}
                   </DropdownMenu.Item>
                   <DropdownMenu.Item className="ui-menu__item" onSelect={onToggleNotes}>
                     <Icon name="note" size={16} />
-                    Notes
-                    {notesOpen && <span className="reader-menu__state">Open</span>}
+                    {t("reader.notes")}
+                    {notesOpen && (
+                      <span className="reader-menu__state">{t("reader.openState")}</span>
+                    )}
                   </DropdownMenu.Item>
 
                   <DropdownMenu.Separator className="ui-menu__separator" />
@@ -125,7 +131,7 @@ export function ReaderChrome({
                     onCheckedChange={onToggleBookmark}
                   >
                     <Icon name="bookmark" size={16} filled={bookmarked} />
-                    {bookmarked ? "Remove bookmark" : "Add bookmark"}
+                    {bookmarked ? t("reader.removeBookmark") : t("reader.addBookmark")}
                     <DropdownMenu.ItemIndicator className="ui-menu__indicator">
                       <Icon name="check" size={14} />
                     </DropdownMenu.ItemIndicator>
@@ -136,7 +142,7 @@ export function ReaderChrome({
                     onCheckedChange={onTogglePin}
                   >
                     <Icon name="pin" size={16} filled={pinned} />
-                    {pinned ? "Remove offline pin" : "Pin for offline reading"}
+                    {pinned ? t("reader.unpinOffline") : t("reader.pinOffline")}
                     <DropdownMenu.ItemIndicator className="ui-menu__indicator">
                       <Icon name="check" size={14} />
                     </DropdownMenu.ItemIndicator>
@@ -154,8 +160,8 @@ export function ReaderChrome({
                       ? "reader__float-button reader__float-aa reader__float-button--active"
                       : "reader__float-button reader__float-aa"
                   }
-                  aria-label="Appearance"
-                  title="Appearance"
+                  aria-label={t("reader.appearance")}
+                  title={t("reader.appearance")}
                 >
                   Aa
                 </button>
@@ -195,7 +201,7 @@ export function ReaderChrome({
             max={1}
             step={0.001}
             value={fraction}
-            aria-label="Reading position"
+            aria-label={t("reader.readingPosition")}
             onChange={(event) => onGoToFraction(Number(event.target.value))}
           />
           <span className="reader__percent">{percent}%</span>

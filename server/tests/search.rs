@@ -31,10 +31,12 @@ async fn finds_english_and_chinese_text() {
     assert_eq!(hits[0].section_index, 0);
     assert_eq!(hits[0].section_title, "Chapter One");
     assert!(hits[0].snippet.contains("<mark>stormy</mark>"));
+    assert_eq!(hits[0].match_text, "stormy");
 
     let hits = search::search(&conn, "风暴", 10).expect("search");
     assert_eq!(hits.len(), 1);
     assert!(hits[0].snippet.contains("<mark>风暴</mark>"));
+    assert_eq!(hits[0].match_text, "风暴");
 
     assert!(
         search::search(&conn, "unicorn", 10)

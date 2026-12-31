@@ -1,5 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import type { TFunction } from "i18next";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   describeOp,
   discardOp,
@@ -9,17 +11,17 @@ import {
   useOutbox,
 } from "../store/outbox";
 
-function statusLabel(online: boolean, pending: number, failed: number): string {
+function statusLabel(online: boolean, pending: number, failed: number, t: TFunction): string {
   if (failed > 0) {
-    return `${failed} failed to sync`;
+    return t("sync.failed", { count: failed });
   }
   if (!online) {
-    return pending > 0 ? `Offline · ${pending} to sync` : "Offline";
+    return pending > 0 ? t("sync.offlinePending", { count: pending }) : t("sync.offline");
   }
   if (pending > 0) {
-    return `Syncing · ${pending} to sync`;
+    return t("sync.syncing", { count: pending });
   }
-  return "Online";
+  return t("sync.online");
 }
 
 function hasSeq(op: OutboxOp): op is OutboxOp & { seq: number } {
@@ -28,6 +30,7 @@ function hasSeq(op: OutboxOp): op is OutboxOp & { seq: number } {
 
 /** Sidebar footer indicator of connectivity and the offline write queue. */
 export function OfflineStatus() {
+  const { t } = useTranslation();
   const online = useOutbox((state) => state.online);
   const ops = useOutbox((state) => state.ops);
   const [open, setOpen] = useState(false);
@@ -39,38 +42,38 @@ export function OfflineStatus() {
       <button
         type="button"
         className="sidebar__status"
-        title="Sync status"
+        title={t("sync.title")}
         onClick={() => setOpen(true)}
       >
         <span
           className={online ? "status-dot status-dot--online" : "status-dot status-dot--offline"}
           aria-hidden="true"
         />
-        <span className="sidebar__label">{statusLabel(online, pending.length, failed.length)}</span>
+        <span className="sidebar__label">
+          {statusLabel(online, pending.length, failed.length, t)}
+        </span>
       </button>
 
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="ui-dialog__overlay" />
           <Dialog.Content className="ui-dialog__content sync-dialog">
-            <Dialog.Title className="ui-dialog__title">Sync Status</Dialog.Title>
+            <Dialog.Title className="ui-dialog__title">{t("sync.title")}</Dialog.Title>
             <Dialog.Description className="ui-dialog__description">
-              {online
-                ? "Connected to the server."
-                : "You’re offline. Changes are saved in this browser and sent when the connection returns."}
+              {online ? t("sync.connected") : t("sync.offlineBody")}
             </Dialog.Description>
 
-            {ops.length === 0 && <p className="sync-dialog__empty">Everything is synced.</p>}
+            {ops.length === 0 && <p className="sync-dialog__empty">{t("sync.everything")}</p>}
 
             {failed.length > 0 && (
               <section className="sync-dialog__section">
-                <h3 className="sync-dialog__heading">Needs attention</h3>
+                <h3 className="sync-dialog__heading">{t("sync.needsAttention")}</h3>
                 <ul className="sync-dialog__list">
                   {failed.filter(hasSeq).map((op) => (
                     <li key={op.seq} className="sync-dialog__item">
                       <div className="sync-dialog__text">
-                        <span>{describeOp(op)}</span>
-                        {op.error && <span className="sync-dialog__error">{op.error}</span>}
+                        <span>{describeOp(op, t)}</span>
+                        <span className="sync-dialog__error">{t("sync.opFailed")}</span>
                       </div>
                       <div className="sync-dialog__actions">
                         <button
@@ -78,14 +81,14 @@ export function OfflineStatus() {
                           className="button--plain"
                           onClick={() => void retryOp(op.seq)}
                         >
-                          Retry
+                          {t("sync.retry")}
                         </button>
                         <button
                           type="button"
                           className="button--plain button--danger-text"
                           onClick={() => void discardOp(op.seq)}
                         >
-                          Discard
+                          {t("sync.discard")}
                         </button>
                       </div>
                     </li>
@@ -96,17 +99,17 @@ export function OfflineStatus() {
 
             {pending.length > 0 && (
               <section className="sync-dialog__section">
-                <h3 className="sync-dialog__heading">Waiting to sync</h3>
+                <h3 className="sync-dialog__heading">{t("sync.waiting")}</h3>
                 <ul className="sync-dialog__list">
                   {pending.filter(hasSeq).map((op) => (
                     <li key={op.seq} className="sync-dialog__item">
-                      <span>{describeOp(op)}</span>
+                      <span>{describeOp(op, t)}</span>
                     </li>
                   ))}
                 </ul>
                 {online && (
                   <button type="button" className="button" onClick={() => void flushOutbox()}>
-                    Sync Now
+                    {t("sync.now")}
                   </button>
                 )}
               </section>
@@ -115,7 +118,7 @@ export function OfflineStatus() {
             <div className="ui-dialog__actions">
               <Dialog.Close asChild>
                 <button type="button" className="button">
-                  Done
+                  {t("common.done")}
                 </button>
               </Dialog.Close>
             </div>

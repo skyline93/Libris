@@ -1,5 +1,7 @@
 /** Pure helpers and shapes for the offline write queue. */
 
+import type { TFunction } from "i18next";
+
 export type OutboxMethod = "PUT" | "PATCH" | "POST";
 
 export interface OutboxOp {
@@ -59,25 +61,27 @@ export function retryDelay(attempts: number): number {
   return Math.min(2000 * 2 ** exponent, 5 * 60 * 1000);
 }
 
-/** A short human description of a queued write. */
-export function describeOp(op: OutboxOp): string {
+/** A short localized description of a queued write. */
+export function describeOp(op: OutboxOp, t: TFunction): string {
   if (op.path === "/api/settings") {
-    return "Settings";
+    return t("sync.opSettings");
   }
   if (op.path === "/api/reading-sessions") {
-    return "Reading time";
+    return t("sync.opReadingTime");
   }
   if (op.path.endsWith("/progress")) {
-    return "Reading progress";
+    return t("sync.opProgress");
   }
   if (op.path.startsWith("/api/annotations/")) {
     if (isObject(op.body) && op.body.deleted_at !== null) {
-      return "Delete annotation";
+      return t("sync.opDeleteAnnotation");
     }
-    return isObject(op.body) && op.body.kind === "bookmark" ? "Bookmark" : "Highlight";
+    return t(
+      isObject(op.body) && op.body.kind === "bookmark" ? "sync.opBookmark" : "sync.opHighlight",
+    );
   }
   if (/^\/api\/books\/[^/]+$/.test(op.path)) {
-    return "Book update";
+    return t("sync.opBookUpdate");
   }
-  return `${op.method} ${op.path}`;
+  return t("sync.opFallback", { method: op.method, path: op.path });
 }

@@ -111,3 +111,37 @@
   background: var(--reader-accent, var(--accent));
   color: #ffffff;
 }
+
+/* Existing highlight editor */
+
+.annotation {
+  width: 300px;
+  max-width: calc(100vw - 24px);
+}
+
+.annotation__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.annotation__text {
+  display: -webkit-box;
+  flex: 1;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.annotation__header .icon-button {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  color: inherit;
+}
+
+.selection__colors {
+  flex-wrap: wrap;
+}

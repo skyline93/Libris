@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useBook, useCollections } from "../api/queries";
 import { BookMenu } from "../library/BookMenu";
@@ -11,6 +12,7 @@ interface ToolbarProps {
 }
 
 export function Toolbar({ sidebarOpen, onToggleSidebar }: ToolbarProps) {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -25,32 +27,32 @@ export function Toolbar({ sidebarOpen, onToggleSidebar }: ToolbarProps) {
     ? collections.data?.find((item) => item.id === params.get("collection"))
     : undefined;
 
-  let title = "Libris";
+  let title = t("app.name");
   if (isLibrary) {
-    title = collection?.name ?? "Library";
+    title = collection?.name ?? t("library.title");
   } else if (path === "/reading") {
-    title = "Reading Now";
+    title = t("nav.readingNow");
   } else if (path === "/settings") {
-    title = "Settings";
+    title = t("nav.settings");
   } else if (path === "/notes") {
-    title = "Notes";
+    title = t("nav.notes");
   } else if (isDetail) {
-    title = book.data?.title ?? "Book";
+    title = book.data?.title ?? t("toolbar.book");
   }
 
   useEffect(() => {
-    document.title = title === "Libris" ? "Libris" : `${title} — Libris`;
-  }, [title]);
+    document.title = title === t("app.name") ? t("app.name") : `${title} — ${t("app.name")}`;
+  }, [title, t]);
 
   return (
     <header className="toolbar">
       <button
         type="button"
         className="icon-button toolbar__toggle"
-        aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+        aria-label={sidebarOpen ? t("sidebar.hide") : t("sidebar.show")}
         aria-expanded={sidebarOpen}
         aria-controls="app-sidebar"
-        title={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+        title={sidebarOpen ? t("sidebar.hide") : t("sidebar.show")}
         onClick={onToggleSidebar}
       >
         <Icon name="sidebar" size={17} />
@@ -60,8 +62,8 @@ export function Toolbar({ sidebarOpen, onToggleSidebar }: ToolbarProps) {
         <Link
           to="/library"
           className="icon-button toolbar__back"
-          aria-label="Back to Library"
-          title="Back to Library"
+          aria-label={t("detail.backLibrary")}
+          title={t("detail.backLibrary")}
         >
           <Icon name="chevron-left" size={17} />
         </Link>

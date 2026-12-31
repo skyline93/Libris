@@ -1,13 +1,13 @@
 import type { Annotation, HighlightColor } from "../api/client";
 
 /** Highlight colours offered in the selection popover. */
-export const HIGHLIGHT_COLORS: { name: HighlightColor; label: string; css: string }[] = [
-  { name: "yellow", label: "Yellow", css: "#ffd60a" },
-  { name: "green", label: "Green", css: "#30d158" },
-  { name: "blue", label: "Blue", css: "#64d2ff" },
-  { name: "pink", label: "Pink", css: "#ff6482" },
-  { name: "purple", label: "Purple", css: "#bf5af2" },
-  { name: "underline", label: "Underline", css: "#ff9f0a" },
+export const HIGHLIGHT_COLORS: { name: HighlightColor; css: string }[] = [
+  { name: "yellow", css: "#ffd60a" },
+  { name: "green", css: "#30d158" },
+  { name: "blue", css: "#64d2ff" },
+  { name: "pink", css: "#ff6482" },
+  { name: "purple", css: "#bf5af2" },
+  { name: "underline", css: "#ff9f0a" },
 ];
 
 export function colorCss(color: HighlightColor | null): string {

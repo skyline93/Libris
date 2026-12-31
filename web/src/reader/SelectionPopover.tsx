@@ -1,38 +1,36 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { HighlightColor } from "../api/client";
 import { Icon } from "../components/Icon";
 import { HIGHLIGHT_COLORS } from "./annotations";
+import { usePanelDialog } from "./usePanelDialog";
 
 interface SelectionPopoverProps {
   x: number;
   y: number;
+  text: string;
   onCreate: (color: HighlightColor, note: string | null) => void;
   onDismiss: () => void;
 }
 
-export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopoverProps) {
+export function SelectionPopover({ x, y, text, onCreate, onDismiss }: SelectionPopoverProps) {
+  const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [composing, setComposing] = useState(false);
   const [note, setNote] = useState("");
   const [color, setColor] = useState<HighlightColor>("yellow");
 
+  usePanelDialog(root, onDismiss);
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       if (root.current && !root.current.contains(event.target as Node)) {
         onDismiss();
       }
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onDismiss();
-      }
-    };
     document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKey);
     };
   }, [onDismiss]);
 
@@ -58,7 +56,8 @@ export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopover
       className="selection"
       role="dialog"
       aria-modal="true"
-      aria-label="Highlight"
+      aria-label={t("selection.highlight")}
+      tabIndex={-1}
       style={{ left, top }}
     >
       <div className="selection__colors">
@@ -72,7 +71,7 @@ export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopover
                 : "selection__dot"
             }
             style={entry.name === "underline" ? undefined : { background: entry.css }}
-            aria-label={entry.label}
+            aria-label={t(`selection.${entry.name}`)}
             aria-pressed={composing ? color === entry.name : undefined}
             onClick={() => {
               if (composing) {
@@ -84,14 +83,32 @@ export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopover
           />
         ))}
         {!composing && (
-          <button
-            type="button"
-            className="selection__note-button"
-            onClick={() => setComposing(true)}
-          >
-            <Icon name="note" size={13} />
-            Note
-          </button>
+          <>
+            <button
+              type="button"
+              className="selection__note-button"
+              onClick={() => setComposing(true)}
+            >
+              <Icon name="note" size={13} />
+              {t("selection.note")}
+            </button>
+            <button
+              type="button"
+              className="selection__note-button"
+              onClick={() => void navigator.clipboard.writeText(text)}
+            >
+              {t("selection.copy")}
+            </button>
+            {typeof navigator.share === "function" && (
+              <button
+                type="button"
+                className="selection__note-button"
+                onClick={() => void navigator.share({ text })}
+              >
+                {t("selection.share")}
+              </button>
+            )}
+          </>
         )}
       </div>
 
@@ -100,8 +117,8 @@ export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopover
           <textarea
             ref={textarea}
             className="selection__textarea"
-            placeholder="Add a note"
-            aria-label="Note"
+            placeholder={t("selection.addNote")}
+            aria-label={t("selection.note")}
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
@@ -114,14 +131,14 @@ export function SelectionPopover({ x, y, onCreate, onDismiss }: SelectionPopover
                 setNote("");
               }}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="button"
               className="selection__button selection__button--primary"
               onClick={() => submit(color)}
             >
-              Save
+              {t("common.save")}
             </button>
           </div>
         </div>

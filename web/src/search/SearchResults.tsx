@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { SearchHit } from "../api/client";
 import { BookCover } from "../library/BookCover";
@@ -11,14 +12,15 @@ interface SearchResultsProps {
 
 /** Cross-book search results, grouped by book. */
 export function SearchResults({ query, hits, pending, failed }: SearchResultsProps) {
+  const { t } = useTranslation();
   if (pending) {
-    return <p className="status">Searching…</p>;
+    return <p className="status">{t("search.searching")}</p>;
   }
   if (failed) {
-    return <p className="status status--error">Could not search the library.</p>;
+    return <p className="status status--error">{t("search.failed")}</p>;
   }
   if (hits.length === 0) {
-    return <p className="status">No results for “{query}”. Try another word.</p>;
+    return <p className="status">{t("search.noResults", { query })}</p>;
   }
 
   const groups = new Map<string, SearchHit[]>();
@@ -30,7 +32,7 @@ export function SearchResults({ query, hits, pending, failed }: SearchResultsPro
 
   return (
     <div className="search-results">
-      <p className="search-results__summary">Results for “{query}”</p>
+      <p className="search-results__summary">{t("search.resultsFor", { query })}</p>
       {Array.from(groups.values()).map((group) => {
         const first = group[0];
         if (!first) {
@@ -57,31 +59,34 @@ export function SearchResults({ query, hits, pending, failed }: SearchResultsPro
                 </span>
               </Link>
               <span className="search-group__count">
-                {group.length === 1 ? "1 match" : `${group.length} matches`}
+                {t("search.chapters", { count: group.length })}
               </span>
             </header>
             <ol>
-              {group.map((hit) => (
-                <li key={`${hit.book_id}:${hit.section_index}`}>
-                  <Link
-                    className="search-hit"
-                    to={`/books/${hit.book_id}/read?section=${encodeURIComponent(hit.section_href)}`}
-                  >
-                    {hit.section_title && (
-                      <span className="search-hit__chapter">{hit.section_title}</span>
-                    )}
-                    {/*
-                      The server escapes every character of the snippet and adds only
-                      the <mark> tags around matches.
-                    */}
-                    <p
-                      className="search-hit__snippet"
-                      // biome-ignore lint/security/noDangerouslySetInnerHtml: escaped server output
-                      dangerouslySetInnerHTML={{ __html: hit.snippet }}
-                    />
-                  </Link>
-                </li>
-              ))}
+              {group.map((hit) => {
+                const from = `/library?q=${encodeURIComponent(query)}`;
+                const to = `/books/${hit.book_id}/read?section=${encodeURIComponent(
+                  hit.section_href,
+                )}&match=${encodeURIComponent(hit.match_text)}&from=${encodeURIComponent(from)}`;
+                return (
+                  <li key={`${hit.book_id}:${hit.section_index}`}>
+                    <Link className="search-hit" to={to}>
+                      {hit.section_title && (
+                        <span className="search-hit__chapter">{hit.section_title}</span>
+                      )}
+                      {/*
+                        The server escapes every character of the snippet and adds only
+                        the <mark> tags around matches.
+                      */}
+                      <p
+                        className="search-hit__snippet"
+                        // biome-ignore lint/security/noDangerouslySetInnerHtml: escaped server output
+                        dangerouslySetInnerHTML={{ __html: hit.snippet }}
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
             </ol>
           </section>
         );

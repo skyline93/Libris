@@ -1,5 +1,6 @@
 /** The reader state React subscribes to; the controller owns updates. */
 
+import type { Annotation } from "../api/client";
 import type { SelectionPoint } from "./annotations";
 import type { FlatTocItem } from "./toc";
 
@@ -10,12 +11,19 @@ export interface ReaderLocation {
   href: string | null;
 }
 
+export interface ActiveAnnotation {
+  annotation: Annotation;
+  x: number;
+  y: number;
+}
+
 export interface ReaderSnapshot {
   status: "idle" | "opening" | "ready" | "error";
   error: string | null;
   location: ReaderLocation;
   toc: FlatTocItem[];
   selection: SelectionPoint | null;
+  activeAnnotation: ActiveAnnotation | null;
 }
 
 export const EMPTY_LOCATION: ReaderLocation = {
@@ -31,6 +39,7 @@ export const INITIAL_SNAPSHOT: ReaderSnapshot = {
   location: EMPTY_LOCATION,
   toc: [],
   selection: null,
+  activeAnnotation: null,
 };
 
 export function sameLocation(a: ReaderLocation, b: ReaderLocation): boolean {
@@ -62,6 +71,7 @@ export class ReaderStore {
       previous.error === next.error &&
       previous.toc === next.toc &&
       previous.selection === next.selection &&
+      previous.activeAnnotation === next.activeAnnotation &&
       sameLocation(previous.location, next.location)
     ) {
       return;

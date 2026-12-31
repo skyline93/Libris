@@ -111,6 +111,7 @@ export interface SearchHit {
   section_href: string;
   section_title: string;
   snippet: string;
+  match_text: string;
 }
 
 export interface ReadingSession {

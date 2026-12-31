@@ -36,6 +36,12 @@ export interface DrawAnnotationDetail {
   range: Range;
 }
 
+export interface ShowAnnotationDetail {
+  value: string;
+  index: number;
+  range: Range;
+}
+
 export interface LoadDetail {
   doc: Document;
   index: number;

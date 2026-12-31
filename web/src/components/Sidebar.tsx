@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { libraryHref } from "../lib/library";
 import { CollectionList } from "./CollectionList";
@@ -10,6 +11,7 @@ function linkClass(active: boolean, extra = "") {
 }
 
 export function Sidebar() {
+  const { t } = useTranslation();
   const location = useLocation();
   const [params] = useSearchParams();
   const path = location.pathname;
@@ -25,7 +27,7 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar" id="app-sidebar">
-      <nav className="sidebar__nav" aria-label="Library">
+      <nav className="sidebar__nav" aria-label={t("nav.librarySection")}>
         <ul className="sidebar__list">
           <li>
             <Link
@@ -34,12 +36,12 @@ export function Sidebar() {
               aria-current={path === "/reading" ? "page" : undefined}
             >
               <Icon name="reading" className="sidebar__icon" />
-              <span className="sidebar__label">Reading Now</span>
+              <span className="sidebar__label">{t("nav.readingNow")}</span>
             </Link>
           </li>
         </ul>
 
-        <p className="sidebar__section">Library</p>
+        <p className="sidebar__section">{t("nav.librarySection")}</p>
         <ul className="sidebar__list">
           <li>
             <Link
@@ -48,7 +50,7 @@ export function Sidebar() {
               aria-current={inLibrary && !status && !collection ? "page" : undefined}
             >
               <Icon name="books" className="sidebar__icon" />
-              <span className="sidebar__label">All Books</span>
+              <span className="sidebar__label">{t("nav.allBooks")}</span>
             </Link>
           </li>
           <li>
@@ -60,7 +62,7 @@ export function Sidebar() {
               )}
               aria-current={inLibrary && status === "want" && !collection ? "page" : undefined}
             >
-              <span className="sidebar__label">Want to Read</span>
+              <span className="sidebar__label">{t("nav.wantToRead")}</span>
             </Link>
           </li>
           <li>
@@ -72,7 +74,7 @@ export function Sidebar() {
               )}
               aria-current={inLibrary && status === "finished" && !collection ? "page" : undefined}
             >
-              <span className="sidebar__label">Finished</span>
+              <span className="sidebar__label">{t("nav.finished")}</span>
             </Link>
           </li>
         </ul>
@@ -88,7 +90,7 @@ export function Sidebar() {
           aria-current={path === "/settings" ? "page" : undefined}
         >
           <Icon name="gear" className="sidebar__icon" />
-          <span className="sidebar__label">Settings</span>
+          <span className="sidebar__label">{t("nav.settings")}</span>
         </Link>
       </div>
     </aside>

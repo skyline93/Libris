@@ -13,6 +13,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL,
+    locale: "en-US",
     headless: true,
     serviceWorkers: "allow",
     // CI installs Playwright's Chromium; locally the installed Chrome is used.

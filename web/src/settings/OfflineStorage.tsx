@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { errorText } from "../i18n/errors";
 import { formatBytes } from "../lib/format";
 import { pushNotice } from "../store/notices";
 import {
@@ -12,6 +14,7 @@ import {
 
 /** Settings section: pinned books, automatic cache and cleanup actions. */
 export function OfflineStorage() {
+  const { t } = useTranslation();
   const pinCount = usePinsStore((state) => Object.keys(state.pins).length);
   const [info, setInfo] = useState<OfflineStorageInfo | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -36,7 +39,7 @@ export function OfflineStorage() {
       await clearAutoCache();
       await refresh();
     } catch (cause) {
-      pushNotice(cause instanceof Error ? cause.message : "Couldn’t clear the automatic cache.");
+      pushNotice(cause instanceof Error ? errorText(cause, t) : t("settings.clearAutoError"));
     } finally {
       setBusy(false);
     }
@@ -49,7 +52,7 @@ export function OfflineStorage() {
       setConfirming(false);
       await refresh();
     } catch (cause) {
-      pushNotice(cause instanceof Error ? cause.message : "Couldn’t remove the offline pins.");
+      pushNotice(cause instanceof Error ? errorText(cause, t) : t("settings.unpinError"));
     } finally {
       setBusy(false);
     }
@@ -60,26 +63,30 @@ export function OfflineStorage() {
   return (
     <>
       <section className="list__group">
-        <h2 className="list__heading">Offline Storage</h2>
+        <h2 className="list__heading">{t("settings.offlineStorage")}</h2>
         <div className="list__box">
           <div className="list__row">
-            <span className="list__label">Pinned books</span>
+            <span className="list__label">{t("settings.pinnedBooks")}</span>
             <span className="list__value">
-              {info ? `${pinnedCount} · ${formatBytes(info.pinnedBytes)}` : "…"}
+              {info
+                ? `${pinnedCount} · ${formatBytes(info.pinnedBytes)}`
+                : t("common.loadingShort")}
             </span>
           </div>
           <div className="list__row">
-            <span className="list__label">Automatic cache</span>
-            <span className="list__value">{info ? formatBytes(info.autoBytes) : "…"}</span>
+            <span className="list__label">{t("settings.automaticCache")}</span>
+            <span className="list__value">
+              {info ? formatBytes(info.autoBytes) : t("common.loadingShort")}
+            </span>
           </div>
           <div className="list__row">
-            <span className="list__label">Browser storage</span>
+            <span className="list__label">{t("settings.browserStorage")}</span>
             <span className="list__value">
               {info?.persisted === true
-                ? "Protected from automatic cleanup"
+                ? t("settings.protected")
                 : info?.persisted === false
-                  ? "May be cleared when space runs low"
-                  : "Unknown"}
+                  ? t("settings.mayClear")
+                  : t("common.unknown")}
             </span>
           </div>
           <div className="offline-storage__actions">
@@ -89,7 +96,7 @@ export function OfflineStorage() {
               disabled={busy || !info || info.autoBytes === 0}
               onClick={() => void clearAuto()}
             >
-              Clear Automatic Cache
+              {t("settings.clearAuto")}
             </button>
             <button
               type="button"
@@ -97,7 +104,7 @@ export function OfflineStorage() {
               disabled={busy || pinnedCount === 0}
               onClick={() => setConfirming(true)}
             >
-              Unpin All Books
+              {t("settings.unpinAll")}
             </button>
           </div>
         </div>
@@ -106,9 +113,9 @@ export function OfflineStorage() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Remove all offline pins?"
-        description="Pinned books will stay in your library, but they will need a connection to open again."
-        confirmLabel="Unpin All"
+        title={t("settings.unpinTitle")}
+        description={t("settings.unpinBody")}
+        confirmLabel={t("settings.unpinConfirm")}
         busy={busy}
         onConfirm={() => void unpinEverything()}
       />

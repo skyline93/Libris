@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
+import { errorText } from "../i18n/errors";
 import { nextTimestamp } from "../store/clock";
 import { deleteAnnotation, saveAnnotation } from "../store/mutations";
 import { pushNotice } from "../store/notices";
 import { pinBook, unpinBook, useIsPinned } from "../store/pins";
+import { AnnotationPopover } from "./AnnotationPopover";
 import { buildAnnotation, buildBookmark } from "./annotations";
 import { NotesDrawer } from "./NotesDrawer";
 import { ReaderChrome } from "./ReaderChrome";
@@ -22,10 +25,14 @@ import { useReaderKeys } from "./useReaderKeys";
 import { useReaderSettings } from "./useReaderSettings";
 
 export function ReaderPage() {
+  const { t } = useTranslation();
   const { id = "" } = useParams();
   const [params] = useSearchParams();
   // A search result opens the book at its chapter instead of the saved position.
   const section = params.get("section");
+  const matchText = params.get("match");
+  const from = params.get("from");
+  const backTo = from?.startsWith("/library") ? from : null;
   const book = useQuery({ queryKey: ["book", id], queryFn: () => api.book(id) });
   const progress = useQuery({ queryKey: ["progress", id], queryFn: () => api.progress(id) });
   const annotationsQuery = useQuery({
@@ -39,15 +46,13 @@ export function ReaderPage() {
       try {
         response = await fetch(api.fileUrl(id));
       } catch {
-        throw new Error("This book isn’t available offline.");
+        throw new Error(t("reader.offlineUnavailable"));
       }
       if (!response.ok) {
         if (response.status === 503 || response.headers.get("X-Libris-Offline") === "1") {
-          throw new Error(
-            "This book isn’t available offline. Connect to the internet or pin it first.",
-          );
+          throw new Error(t("reader.offlineUnavailableLong"));
         }
-        throw new Error("book file is unavailable");
+        throw new Error(t("reader.fileUnavailable"));
       }
       const blob = await response.blob();
       // foliate-js inspects the file name to tell formats apart.
@@ -72,7 +77,7 @@ export function ReaderPage() {
     controller.getSnapshot,
     controller.getSnapshot,
   );
-  const { location, selection, toc, error } = snapshot;
+  const { location, selection, toc, error, activeAnnotation } = snapshot;
 
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -82,8 +87,8 @@ export function ReaderPage() {
   const recordProgress = saver.record;
 
   useEffect(() => {
-    document.title = `${book.data?.title ?? "Reading"} — Libris`;
-  }, [book.data?.title]);
+    document.title = `${book.data?.title ?? t("reader.loadingTitle")} — ${t("app.name")}`;
+  }, [book.data?.title, t]);
 
   // Only meaningful location changes reach this effect; the controller coalesces
   // engine relocations and ignores reflows that do not change the position.
@@ -143,7 +148,7 @@ export function ReaderPage() {
         await pinBook(book.data);
       }
     } catch (cause) {
-      pushNotice(cause instanceof Error ? cause.message : "Couldn’t update the offline pin.");
+      pushNotice(cause instanceof Error ? errorText(cause, t) : t("reader.pinFailed"));
     }
   };
 
@@ -152,11 +157,13 @@ export function ReaderPage() {
     setShowNotes(false);
     setAppearanceOpen(false);
     controller.clearSelection();
+    controller.dismissAnnotation();
   }, [controller]);
 
   useReaderKeys(controller, closeOverlays);
 
-  const overlayOpen = showToc || showNotes || appearanceOpen || selection !== null;
+  const overlayOpen =
+    showToc || showNotes || appearanceOpen || selection !== null || activeAnnotation !== null;
   const {
     visible: chromeVisible,
     toggle: toggleChrome,
@@ -177,9 +184,9 @@ export function ReaderPage() {
   if ((book.isError && !book.data) || file.isError) {
     return (
       <div className="reader reader--message">
-        <p>{fileError ?? "Could not open this book."}</p>
+        <p>{fileError ?? t("reader.couldNotOpen")}</p>
         <Link className="button" to={`/books/${id}`}>
-          Back to Book
+          {t("reader.backToBook")}
         </Link>
       </div>
     );
@@ -201,7 +208,8 @@ export function ReaderPage() {
     >
       <ReaderChrome
         bookId={id}
-        title={book.data?.title ?? "Loading…"}
+        backTo={backTo}
+        title={book.data?.title ?? t("common.loading")}
         chapter={location.label}
         visible={chromeVisible}
         fraction={location.fraction}
@@ -255,9 +263,12 @@ export function ReaderPage() {
             initialTarget={initialTarget ?? null}
             settings={settings}
             annotations={annotations}
+            matchText={matchText}
           />
         )}
-        {(!ready || snapshot.status === "opening") && <p className="reader__loading">Opening…</p>}
+        {(!ready || snapshot.status === "opening") && (
+          <p className="reader__loading">{t("reader.opening")}</p>
+        )}
 
         {showToc && (
           <TocDrawer
@@ -286,8 +297,31 @@ export function ReaderPage() {
           <SelectionPopover
             x={selection.x}
             y={selection.y}
+            text={selection.text}
             onCreate={createHighlight}
             onDismiss={() => controller.clearSelection()}
+          />
+        )}
+        {activeAnnotation && (
+          <AnnotationPopover
+            key={activeAnnotation.annotation.id}
+            annotation={activeAnnotation.annotation}
+            x={activeAnnotation.x}
+            y={activeAnnotation.y}
+            onSave={(note, color) => {
+              void saveAnnotation({
+                ...activeAnnotation.annotation,
+                note,
+                color,
+                updated_at: nextTimestamp(),
+              });
+              controller.dismissAnnotation();
+            }}
+            onDelete={() => {
+              void deleteAnnotation(activeAnnotation.annotation);
+              controller.dismissAnnotation();
+            }}
+            onDismiss={() => controller.dismissAnnotation()}
           />
         )}
       </main>

@@ -10,6 +10,10 @@
   --reader-fill: color-mix(in srgb, var(--reader-fg) 9%, transparent);
 }
 
+.reader :focus-visible {
+  outline-color: var(--reader-accent, var(--accent));
+}
+
 .reader--message {
   display: flex;
   flex-direction: column;

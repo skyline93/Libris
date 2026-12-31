@@ -1,6 +1,7 @@
 import { registerSW } from "virtual:pwa-register";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import "./i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";

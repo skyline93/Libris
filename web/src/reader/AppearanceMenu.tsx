@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ColumnCount, FontFamily, MarginSize, ReaderSettings, ThemeName } from "./settings";
 import { themeOptions } from "./settings";
 import type { SettingsScope } from "./useReaderSettings";
@@ -12,20 +13,20 @@ interface AppearanceMenuProps {
   onScopeChange: (scope: SettingsScope) => void;
 }
 
-const MARGINS: { value: MarginSize; label: string }[] = [
-  { value: "narrow", label: "Narrow" },
-  { value: "medium", label: "Medium" },
-  { value: "wide", label: "Wide" },
+const MARGINS: { value: MarginSize; labelKey: string }[] = [
+  { value: "narrow", labelKey: "appearance.narrow" },
+  { value: "medium", labelKey: "appearance.medium" },
+  { value: "wide", labelKey: "appearance.wide" },
 ];
 
-const FONTS: { value: FontFamily; label: string }[] = [
-  { value: "publisher", label: "Publisher" },
-  { value: "serif", label: "Serif" },
+const FONTS: { value: FontFamily; labelKey: string }[] = [
+  { value: "publisher", labelKey: "appearance.publisher" },
+  { value: "serif", labelKey: "appearance.serif" },
 ];
 
-const COLUMNS: { value: ColumnCount; label: string }[] = [
-  { value: 1, label: "Single" },
-  { value: 2, label: "Double" },
+const COLUMNS: { value: ColumnCount; labelKey: string }[] = [
+  { value: 1, labelKey: "appearance.single" },
+  { value: 2, labelKey: "appearance.double" },
 ];
 
 export function AppearanceMenu({
@@ -37,10 +38,11 @@ export function AppearanceMenu({
   scope,
   onScopeChange,
 }: AppearanceMenuProps) {
+  const { t } = useTranslation();
   return (
     <div>
       <section>
-        <h3 className="appearance__label">Apply to</h3>
+        <h3 className="appearance__label">{t("appearance.applyTo")}</h3>
         <div className="segmented segmented--fill">
           <button
             type="button"
@@ -50,7 +52,7 @@ export function AppearanceMenu({
             aria-pressed={scope === "global"}
             onClick={() => onScopeChange("global")}
           >
-            All books
+            {t("appearance.allBooks")}
           </button>
           <button
             type="button"
@@ -60,13 +62,13 @@ export function AppearanceMenu({
             aria-pressed={scope === "book"}
             onClick={() => onScopeChange("book")}
           >
-            This book
+            {t("appearance.thisBook")}
           </button>
         </div>
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Theme</h3>
+        <h3 className="appearance__label">{t("appearance.theme")}</h3>
         <div className="swatches">
           {themeOptions().map((theme) => (
             <button
@@ -74,7 +76,7 @@ export function AppearanceMenu({
               type="button"
               className={settings.theme === theme.name ? "swatch swatch--active" : "swatch"}
               style={{ background: theme.bg, color: theme.fg }}
-              aria-label={theme.label}
+              aria-label={t(`theme.${theme.name}`)}
               aria-pressed={settings.theme === theme.name}
               onClick={() => onChange({ theme: theme.name as ThemeName })}
             >
@@ -87,12 +89,12 @@ export function AppearanceMenu({
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Text Size</h3>
+        <h3 className="appearance__label">{t("appearance.textSize")}</h3>
         <div className="reader-stepper">
           <button
             type="button"
             className="icon-button"
-            aria-label="Decrease text size"
+            aria-label={t("appearance.decreaseText")}
             onClick={() => onChange({ fontSize: Math.max(12, settings.fontSize - 1) })}
           >
             A−
@@ -101,7 +103,7 @@ export function AppearanceMenu({
           <button
             type="button"
             className="icon-button"
-            aria-label="Increase text size"
+            aria-label={t("appearance.increaseText")}
             onClick={() => onChange({ fontSize: Math.min(32, settings.fontSize + 1) })}
           >
             A+
@@ -110,12 +112,12 @@ export function AppearanceMenu({
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Line Spacing</h3>
+        <h3 className="appearance__label">{t("appearance.lineSpacing")}</h3>
         <div className="reader-stepper">
           <button
             type="button"
             className="icon-button"
-            aria-label="Decrease line spacing"
+            aria-label={t("appearance.decreaseLine")}
             onClick={() =>
               onChange({
                 lineHeight: Math.max(1.2, Number((settings.lineHeight - 0.1).toFixed(1))),
@@ -128,7 +130,7 @@ export function AppearanceMenu({
           <button
             type="button"
             className="icon-button"
-            aria-label="Increase line spacing"
+            aria-label={t("appearance.increaseLine")}
             onClick={() =>
               onChange({
                 lineHeight: Math.min(2.4, Number((settings.lineHeight + 0.1).toFixed(1))),
@@ -141,7 +143,7 @@ export function AppearanceMenu({
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Margins</h3>
+        <h3 className="appearance__label">{t("appearance.margins")}</h3>
         <div className="segmented segmented--fill">
           {MARGINS.map((option) => (
             <button
@@ -155,14 +157,14 @@ export function AppearanceMenu({
               aria-pressed={settings.margins === option.value}
               onClick={() => onChange({ margins: option.value })}
             >
-              {option.label}
+              {t(option.labelKey)}
             </button>
           ))}
         </div>
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Columns</h3>
+        <h3 className="appearance__label">{t("appearance.columns")}</h3>
         <div className="segmented segmented--fill">
           {COLUMNS.map((option) => {
             const disabled = option.value === 2 && !canDouble;
@@ -177,10 +179,10 @@ export function AppearanceMenu({
                 }
                 aria-pressed={effectiveColumns === option.value}
                 disabled={disabled}
-                title={disabled ? "Two columns need a wider screen" : undefined}
+                title={disabled ? t("appearance.doubleNeedsWidth") : undefined}
                 onClick={() => onChange({ columns: option.value })}
               >
-                {option.label}
+                {t(option.labelKey)}
               </button>
             );
           })}
@@ -188,7 +190,7 @@ export function AppearanceMenu({
       </section>
 
       <section className="appearance__section">
-        <h3 className="appearance__label">Font</h3>
+        <h3 className="appearance__label">{t("appearance.font")}</h3>
         <div className="segmented segmented--fill">
           {FONTS.map((option) => (
             <button
@@ -202,14 +204,14 @@ export function AppearanceMenu({
               aria-pressed={settings.fontFamily === option.value}
               onClick={() => onChange({ fontFamily: option.value })}
             >
-              {option.label}
+              {t(option.labelKey)}
             </button>
           ))}
         </div>
       </section>
 
       <button type="button" className="appearance__reset" onClick={onReset}>
-        Reset to defaults
+        {t("appearance.reset")}
       </button>
     </div>
   );

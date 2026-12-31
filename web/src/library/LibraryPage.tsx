@@ -1,20 +1,22 @@
+import type { TFunction } from "i18next";
 import type { DragEvent } from "react";
 import { useDeferredValue, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { useBooks, useImportBook, useSearch } from "../api/queries";
+import { errorText } from "../i18n/errors";
 import { parseSort, parseStatus, STATUS_OPTIONS } from "../lib/library";
 import { SearchResults } from "../search/SearchResults";
 import { useOutbox } from "../store/outbox";
 import { AddBooksButton } from "./AddBooksButton";
 import { BookCard } from "./BookCard";
 
-function importError(cause: unknown): string {
-  return cause instanceof Error && cause.message
-    ? cause.message
-    : "The file may be damaged or not an EPUB.";
+function importError(cause: unknown, t: TFunction): string {
+  return errorText(cause, t);
 }
 
 export function LibraryPage() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const status = parseStatus(params.get("status"));
   const sort = parseSort(params.get("sort"));
@@ -36,7 +38,7 @@ export function LibraryPage() {
       try {
         await importBook.mutateAsync(file);
       } catch (cause) {
-        setError(`Couldn’t import “${file.name}”. ${importError(cause)}`);
+        setError(t("library.importFailed", { name: file.name, detail: importError(cause, t) }));
         break;
       }
     }
@@ -55,7 +57,7 @@ export function LibraryPage() {
       file.name.toLowerCase().endsWith(".epub"),
     );
     if (files.length === 0) {
-      setError("Only EPUB files can be imported.");
+      setError(t("library.onlyEpub"));
       return;
     }
     void importFiles(files);
@@ -63,7 +65,8 @@ export function LibraryPage() {
 
   const empty = books.data?.length === 0;
   const filtered = Boolean(status || collectionId);
-  const statusLabel = STATUS_OPTIONS.find((option) => option.value === status)?.label;
+  const statusOption = STATUS_OPTIONS.find((option) => option.value === status);
+  const statusLabel = statusOption ? t(statusOption.labelKey) : undefined;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the drop target wraps the whole grid
@@ -88,9 +91,7 @@ export function LibraryPage() {
 
         {pendingCount > 0 && (
           <p className="notice notice--warning library__notice" role="status">
-            {pendingCount === 1
-              ? "1 change is waiting to sync. Clearing this browser’s data would lose it."
-              : `${pendingCount} changes are waiting to sync. Clearing this browser’s data would lose them.`}
+            {t("library.pending", { count: pendingCount })}
           </p>
         )}
 
@@ -103,10 +104,10 @@ export function LibraryPage() {
           />
         ) : (
           <>
-            {books.isPending && !books.data && <p className="status">Loading…</p>}
+            {books.isPending && !books.data && <p className="status">{t("common.loading")}</p>}
             {books.isError && !books.data && (
               <div className="status status--error">
-                <span>Could not reach the server.</span>
+                <span>{t("library.couldNotReach")}</span>
                 <button type="button" className="button" onClick={() => void books.refetch()}>
                   Try Again
                 </button>
@@ -115,8 +116,8 @@ export function LibraryPage() {
 
             {empty && !filtered && (
               <div className="empty">
-                <h2 className="empty__title">Your library is empty</h2>
-                <p className="empty__body">Add EPUB files, or drop them here.</p>
+                <h2 className="empty__title">{t("library.emptyTitle")}</h2>
+                <p className="empty__body">{t("library.emptyBody")}</p>
                 <div className="empty__actions">
                   <AddBooksButton variant="empty" />
                 </div>
@@ -125,13 +126,11 @@ export function LibraryPage() {
 
             {empty && filtered && collectionId && (
               <div className="empty">
-                <h2 className="empty__title">This collection is empty</h2>
-                <p className="empty__body">
-                  Open a book’s menu in All Books and tick this collection to add it.
-                </p>
+                <h2 className="empty__title">{t("library.collectionEmptyTitle")}</h2>
+                <p className="empty__body">{t("library.collectionEmptyBody")}</p>
                 <div className="empty__actions">
                   <Link className="button" to="/library">
-                    Browse All Books
+                    {t("library.browseAll")}
                   </Link>
                 </div>
               </div>
@@ -139,11 +138,13 @@ export function LibraryPage() {
 
             {empty && filtered && !collectionId && (
               <div className="empty">
-                <h2 className="empty__title">No books in “{statusLabel}”</h2>
-                <p className="empty__body">Change the filter to see the rest of your library.</p>
+                <h2 className="empty__title">
+                  {t("library.noStatusTitle", { status: statusLabel })}
+                </h2>
+                <p className="empty__body">{t("library.noStatusBody")}</p>
                 <div className="empty__actions">
                   <Link className="button" to="/library">
-                    Show All Books
+                    {t("library.showAll")}
                   </Link>
                 </div>
               </div>
@@ -159,7 +160,7 @@ export function LibraryPage() {
           </>
         )}
 
-        {dragging && <div className="library__veil">Drop to import</div>}
+        {dragging && <div className="library__veil">{t("library.drop")}</div>}
       </div>
     </section>
   );

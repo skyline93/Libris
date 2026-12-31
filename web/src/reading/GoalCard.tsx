@@ -1,4 +1,5 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
+import { useTranslation } from "react-i18next";
 import { useReadingStats, useSettings } from "../api/queries";
 import { localDay, recentDays } from "../lib/date";
 import { dayLong, weekdayNarrow } from "../lib/format";
@@ -8,6 +9,7 @@ const WEEK_DAYS = 7;
 
 /** Today's reading against the daily goal, with a compact week strip. */
 export function GoalCard() {
+  const { t } = useTranslation();
   const settings = useSettings();
   const days = recentDays(WEEK_DAYS);
   const from = days[0] ?? localDay();
@@ -27,31 +29,25 @@ export function GoalCard() {
     <section className="goal" aria-labelledby="goal-title">
       <div className="goal__header">
         <h2 id="goal-title" className="section-title">
-          Reading Goal
+          {t("goal.title")}
         </h2>
         <GoalEditor
           value={goal}
           trigger={
             <button type="button" className="button--plain">
-              Edit
+              {t("goal.edit")}
             </button>
           }
         />
       </div>
 
-      <p className="goal__summary">
-        <strong>{todayMinutes}</strong> of {goal} minutes today
-      </p>
-      <p className="goal__week">{weekMinutes} minutes this week</p>
+      <p className="goal__summary">{t("goal.today", { minutes: todayMinutes, goal })}</p>
+      <p className="goal__week">{t("goal.week", { minutes: weekMinutes })}</p>
 
-      {stats.isPending && <p className="goal__empty">Loading reading time…</p>}
-      {stats.isError && !stats.data && <p className="goal__empty">Couldn’t load reading time.</p>}
+      {stats.isPending && <p className="goal__empty">{t("goal.loading")}</p>}
+      {stats.isError && !stats.data && <p className="goal__empty">{t("goal.error")}</p>}
 
-      {stats.data && !hasReading && (
-        <p className="goal__empty">
-          No reading yet this week. Open a book and your progress appears here.
-        </p>
-      )}
+      {stats.data && !hasReading && <p className="goal__empty">{t("goal.none")}</p>}
 
       {stats.data && hasReading && (
         <div className="goal__chart">
@@ -59,7 +55,7 @@ export function GoalCard() {
             <div
               className="goal__plot"
               role="img"
-              aria-label={`Reading time for the last ${WEEK_DAYS} days. Today ${todayMinutes} minutes of a ${goal} minute goal.`}
+              aria-label={t("goal.aria", { today: todayMinutes, goal })}
             >
               <span
                 className="goal__rule"
@@ -79,7 +75,7 @@ export function GoalCard() {
                             className="goal__value"
                             style={{ bottom: `calc(${height}% + 4px)` }}
                           >
-                            {value}m
+                            {t("goal.valueShort", { value })}
                           </span>
                         )}
                         <span
@@ -90,7 +86,7 @@ export function GoalCard() {
                     </Tooltip.Trigger>
                     <Tooltip.Portal>
                       <Tooltip.Content className="ui-tooltip" sideOffset={6}>
-                        {dayLong(day)}: {value} {value === 1 ? "minute" : "minutes"}
+                        {t("goal.tooltip", { day: dayLong(day), count: value })}
                       </Tooltip.Content>
                     </Tooltip.Portal>
                   </Tooltip.Root>
@@ -113,11 +109,11 @@ export function GoalCard() {
           </div>
 
           <table className="visually-hidden">
-            <caption>Reading time for the last seven days</caption>
+            <caption>{t("goal.tableCaption")}</caption>
             <thead>
               <tr>
-                <th scope="col">Day</th>
-                <th scope="col">Minutes</th>
+                <th scope="col">{t("goal.day")}</th>
+                <th scope="col">{t("goal.minutes")}</th>
               </tr>
             </thead>
             <tbody>

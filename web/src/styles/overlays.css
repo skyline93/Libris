@@ -220,3 +220,13 @@
     transform: translate(-50%, -48%) scale(0.98);
   }
 }
+
+.language-select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--label);
+  font-size: 13px;
+}

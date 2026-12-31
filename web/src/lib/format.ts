@@ -1,7 +1,9 @@
 /** Small formatters shared by the library, detail and goal views. */
 
-export function formatDate(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-US", {
+import i18n, { currentLocale } from "../i18n";
+
+export function formatDate(ms: number, locale = currentLocale()): string {
+  return new Date(ms).toLocaleDateString(locale, {
     year: "numeric",
     month: "long",
     day: "numeric",
@@ -9,10 +11,11 @@ export function formatDate(ms: number): string {
 }
 
 export function formatBytes(bytes: number): string {
+  const number = new Intl.NumberFormat(currentLocale());
   if (bytes >= 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    return `${number.format(Number((bytes / (1024 * 1024)).toFixed(1)))} MB`;
   }
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${number.format(Math.max(1, Math.round(bytes / 1024)))} KB`;
 }
 
 /** An ISO date from EPUB metadata, or the raw value when it cannot be parsed. */
@@ -24,7 +27,7 @@ export function formatPublished(value: string): string {
 /** A human language name for an EPUB language tag. */
 export function languageName(code: string): string {
   try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+    return new Intl.DisplayNames([currentLocale()], { type: "language" }).of(code) ?? code;
   } catch {
     return code;
   }
@@ -33,19 +36,19 @@ export function languageName(code: string): string {
 /** A quiet phrase for the book's last open time. */
 export function openedLabel(ms: number | null): string {
   if (!ms) {
-    return "Not opened yet";
+    return i18n.t("reading.openedNotYet");
   }
   const days = Math.floor((Date.now() - ms) / 86_400_000);
   if (days <= 0) {
-    return "Opened today";
+    return i18n.t("reading.openedToday");
   }
   if (days === 1) {
-    return "Opened yesterday";
+    return i18n.t("reading.openedYesterday");
   }
   if (days < 7) {
-    return `Opened ${days} days ago`;
+    return i18n.t("reading.openedDaysAgo", { count: days });
   }
-  return `Opened ${formatDate(ms)}`;
+  return i18n.t("reading.openedOn", { date: formatDate(ms) });
 }
 
 /** Parsing at noon keeps the calendar day stable across time zones. */
@@ -54,17 +57,13 @@ function localNoon(day: string): Date {
 }
 
 export function weekdayNarrow(day: string): string {
-  return localNoon(day).toLocaleDateString("en-US", { weekday: "narrow" });
+  return localNoon(day).toLocaleDateString(currentLocale(), { weekday: "narrow" });
 }
 
 export function dayLong(day: string): string {
-  return localNoon(day).toLocaleDateString("en-US", {
+  return localNoon(day).toLocaleDateString(currentLocale(), {
     weekday: "long",
     month: "short",
     day: "numeric",
   });
-}
-
-export function minutesLabel(seconds: number): string {
-  return `${Math.round(seconds / 60)} min`;
 }
