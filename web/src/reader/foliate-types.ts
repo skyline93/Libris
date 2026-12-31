@@ -38,6 +38,8 @@ export interface RelocateDetail {
   cfi: string;
   /** Whole-book fraction; the engine can report null before it measures the book. */
   fraction: number | null;
+  /** Why the engine relocated: page, snap, navigation, selection, anchor, scroll. */
+  reason?: string;
   tocItem?: { label?: string | Record<string, string>; href?: string };
   pageItem?: { label?: string };
   index?: number;
@@ -48,10 +50,12 @@ export interface FoliateView extends HTMLElement {
   renderer?: FoliateRenderer;
   lastLocation?: RelocateDetail;
   open(book: Blob): Promise<void>;
+  close?: () => void;
   goTo(target: string | number): Promise<void>;
   goToFraction(fraction: number): Promise<void>;
   next(distance?: number): Promise<void>;
   getCFI(index: number, range: Range): string;
+  deselect?: () => void;
   addAnnotation(
     annotation: { value: string; color?: string | null },
     remove?: boolean,

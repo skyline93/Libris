@@ -5,29 +5,26 @@ export function applyStyles(view: FoliateView, settings: ReaderSettings) {
   view.renderer?.setStyles?.(readerCss(settings));
 }
 
-/**
- * foliate's ResizeObserver can fire while a section is being replaced, leaving
- * the paginator to render against a document without a body. Skip that frame;
- * the next navigation or resize renders normally.
- */
-export function guardRenderer(view: FoliateView) {
-  const renderer = view.renderer;
-  const render = renderer?.render;
-  if (!renderer || !render) {
-    return;
+/** Set an attribute only when its value actually changes. */
+function setAttributeIfChanged(
+  renderer: NonNullable<FoliateView["renderer"]>,
+  name: string,
+  value: string,
+): boolean {
+  if (renderer.getAttribute(name) === value) {
+    return false;
   }
-  renderer.render = () => {
-    try {
-      render.call(renderer);
-    } catch (cause) {
-      console.warn("reader layout skipped", cause);
-    }
-  };
+  renderer.setAttribute(name, value);
+  return true;
 }
 
 /**
- * Layout attributes make the paginator re-render immediately, so they are only
- * set once a live document exists. Applying them mid-load crashes the engine.
+ * Apply the reader's layout to a live document.
+ *
+ * Every attribute write is idempotent: a pass with unchanged settings writes
+ * nothing, so it cannot trigger another render/relocate cycle. `max-inline-size`
+ * already re-renders the paginator when it changes; the column count only swaps
+ * a CSS variable, so it needs an explicit render when it changes by itself.
  */
 export function applyLayout(view: FoliateView, settings: ReaderSettings): boolean {
   const renderer = view.renderer;
@@ -36,23 +33,25 @@ export function applyLayout(view: FoliateView, settings: ReaderSettings): boolea
     return false;
   }
   const columns = String(resolveColumns(settings, view.clientWidth));
-  const previous = renderer.getAttribute("max-column-count");
   // The paginator leaves all vertical space to its margins by default, which
   // collapses the page into a short band. The reader draws its own insets, so
   // the margin stays at zero and the columns fill the full stage height.
-  renderer.setAttribute("margin", "0");
-  renderer.setAttribute("max-block-size", "100%");
-  renderer.setAttribute("max-column-count", columns);
-  renderer.setAttribute("max-inline-size", `${marginWidth(settings.margins)}px`);
-  // Changing the column count only swaps a CSS variable, unlike the inline
-  // size it does not trigger a re-render on its own. The first load skips this
-  // because the navigation that follows renders anyway.
-  if (previous && previous !== columns) {
+  setAttributeIfChanged(renderer, "margin", "0");
+  setAttributeIfChanged(renderer, "max-block-size", "100%");
+  const columnsChanged = setAttributeIfChanged(renderer, "max-column-count", columns);
+  const inlineChanged = setAttributeIfChanged(
+    renderer,
+    "max-inline-size",
+    `${marginWidth(settings.margins)}px`,
+  );
+  if (columnsChanged && !inlineChanged) {
     renderer.render?.();
   }
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    renderer.removeAttribute("animated");
-  } else {
+    if (renderer.hasAttribute("animated")) {
+      renderer.removeAttribute("animated");
+    }
+  } else if (!renderer.hasAttribute("animated")) {
     renderer.setAttribute("animated", "");
   }
   return true;
