@@ -1,0 +1,4 @@
+{$LIBRIS_DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy libris:8080
+}
