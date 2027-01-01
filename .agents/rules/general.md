@@ -31,3 +31,25 @@ can be copied into other repositories as they are.
 
 - Define quality gates and automated checks for the code, and run them in the CI
   pipeline. A change is not ready to merge until every gate passes.
+
+## Defects
+
+- Treat every user-reported problem, system bug and known defect as a chance to
+  fix the system rather than the symptom. Propose the solution as four explicit
+  parts:
+  - **Root cause analysis (RCA).** State the observed behaviour, how to reproduce
+    it, and the underlying cause, not the place where it happened to surface.
+    Keep asking why until the answer is a design decision, a missing check or a
+    missing test rather than a single line of code.
+  - **Corrective and preventive action (CAPA).** Corrective: the change that
+    removes the confirmed cause. Preventive: the test, assertion, lint rule,
+    invariant or documentation that stops the same class of defect from coming
+    back, including any other place that shares the same pattern.
+  - **Technical debt management.** Name the debt the defect exposes and decide
+    explicitly to repay it now, schedule it, or accept it with a stated reason.
+    Record accepted debt somewhere durable, not only in a commit message.
+  - **Architecture and design review.** Check whether the cause points to a flaw
+    in the design rather than a slip in the implementation. If it does, update
+    the design documents and the architecture before or together with the fix.
+- Do not close a defect report with only a patch. Either all four parts are
+  answered, or the parts that do not apply are dismissed with a reason.
