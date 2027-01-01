@@ -295,8 +295,7 @@ export function ReaderPage() {
         )}
         {selection && (
           <SelectionPopover
-            x={selection.x}
-            y={selection.y}
+            anchor={selection.anchor}
             text={selection.text}
             onCreate={createHighlight}
             onDismiss={() => controller.clearSelection()}
@@ -306,8 +305,7 @@ export function ReaderPage() {
           <AnnotationPopover
             key={activeAnnotation.annotation.id}
             annotation={activeAnnotation.annotation}
-            x={activeAnnotation.x}
-            y={activeAnnotation.y}
+            anchor={activeAnnotation.anchor}
             onSave={(note, color) => {
               void saveAnnotation({
                 ...activeAnnotation.annotation,

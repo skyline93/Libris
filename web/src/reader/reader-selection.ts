@@ -2,6 +2,7 @@
 
 import type { SelectionPoint } from "./annotations";
 import type { FoliateView } from "./foliate-types";
+import { anchorFromRange } from "./viewport-rect";
 
 const FORWARDED_KEYS = new Set(["ArrowLeft", "ArrowRight", "PageUp", "PageDown", " ", "Escape"]);
 
@@ -105,8 +106,10 @@ function readSelection(doc: Document, index: number, view: FoliateView): Selecti
   if (!text) {
     return null;
   }
-  const rect = range.getBoundingClientRect();
-  const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
+  const anchor = anchorFromRange(range);
+  if (!anchor) {
+    return null;
+  }
   const location = view.lastLocation;
   return {
     cfi: view.getCFI(index, range),
@@ -115,7 +118,6 @@ function readSelection(doc: Document, index: number, view: FoliateView): Selecti
     suffix: null,
     sectionHref: location?.tocItem?.href ?? null,
     fraction: location?.fraction ?? 0,
-    x: (frame?.left ?? 0) + rect.left + rect.width / 2,
-    y: (frame?.top ?? 0) + rect.bottom + 8,
+    anchor,
   };
 }

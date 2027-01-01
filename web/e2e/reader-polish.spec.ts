@@ -53,6 +53,34 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
     selection?.addRange(range);
   });
   await expect(page.locator(".selection")).toBeVisible();
+  // The popover sits above the text and its arrow points at the selection.
+  const placement = await page.evaluate(() => {
+    const view = document.querySelector("foliate-view");
+    const doc = view?.renderer?.getContents?.()[0]?.doc;
+    const selection = doc?.getSelection();
+    const popover = document.querySelector<HTMLElement>(".selection");
+    if (!doc || !selection?.rangeCount || !popover) {
+      return null;
+    }
+    const range = selection.getRangeAt(0).getBoundingClientRect();
+    const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
+    const box = popover.getBoundingClientRect();
+    const arrowX = Number.parseFloat(
+      getComputedStyle(popover).getPropertyValue("--arrow-x"),
+    );
+    const left = (frame?.left ?? 0) + range.left;
+    const right = (frame?.left ?? 0) + range.right;
+    const top = (frame?.top ?? 0) + range.top;
+    return {
+      side: popover.dataset.placement,
+      gap: top - box.bottom,
+      arrowDelta: Math.abs(box.left + arrowX - (left + right) / 2),
+    };
+  });
+  expect(placement?.side).toBe("above");
+  expect(placement?.gap).toBeGreaterThanOrEqual(0);
+  expect(placement?.gap).toBeLessThan(20);
+  expect(placement?.arrowDelta).toBeLessThan(2);
   expect(
     await page.evaluate(() => Boolean(document.activeElement?.closest(".selection"))),
   ).toBe(true);

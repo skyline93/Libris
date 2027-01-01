@@ -1,4 +1,5 @@
 import type { Annotation, HighlightColor } from "../api/client";
+import type { AnchorRect } from "./viewport-rect";
 
 /** Highlight colours offered in the selection popover. */
 export const HIGHLIGHT_COLORS: { name: HighlightColor; css: string }[] = [
@@ -24,10 +25,9 @@ export interface NewAnnotation {
   fraction: number;
 }
 
-/** A selection plus the viewport point where its popover should appear. */
+/** A selection plus the host-viewport rectangle its popover should point at. */
 export interface SelectionPoint extends NewAnnotation {
-  x: number;
-  y: number;
+  anchor: AnchorRect;
 }
 
 export function buildAnnotation(
