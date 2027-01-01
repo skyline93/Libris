@@ -20,6 +20,7 @@ import { SelectionPopover } from "./SelectionPopover";
 import { marginInset, themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
 import { useChromeIdle } from "./useChromeIdle";
+import { useFullscreen } from "./useFullscreen";
 import { useProgressSaver } from "./useProgressSaver";
 import { useReaderKeys } from "./useReaderKeys";
 import { useReaderSettings } from "./useReaderSettings";
@@ -82,6 +83,7 @@ export function ReaderPage() {
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const fullscreen = useFullscreen();
   const saver = useProgressSaver(id);
   const pinned = useIsPinned(id);
   const recordProgress = saver.record;
@@ -220,6 +222,8 @@ export function ReaderPage() {
         effectiveColumns={effectiveColumns}
         canDouble={canDouble}
         appearanceOpen={appearanceOpen}
+        fullscreen={fullscreen.active}
+        fullscreenSupported={fullscreen.supported}
         tocOpen={showToc}
         notesOpen={showNotes}
         theme={theme}
@@ -235,6 +239,7 @@ export function ReaderPage() {
           setShowToc(false);
           setAppearanceOpen(false);
         }}
+        onToggleFullscreen={fullscreen.toggle}
         onGoToFraction={(value) => void controller.goToFraction(value)}
         onChangeSettings={patchSettings}
         onResetSettings={resetSettings}

@@ -218,6 +218,8 @@ export default {
   "reader.pinOffline": "Pin for offline reading",
   "reader.unpinOffline": "Remove offline pin",
   "reader.appearance": "Appearance",
+  "reader.fullscreen": "Fullscreen",
+  "reader.exitFullscreen": "Exit fullscreen",
   "reader.readingPosition": "Reading position",
   "reader.opening": "Opening…",
   "reader.couldNotOpen": "Could not open this book.",

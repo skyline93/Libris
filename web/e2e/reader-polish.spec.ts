@@ -16,10 +16,8 @@ test("language switch translates the app and persists", async ({ page }) => {
   const book = await seedReader(page.request);
   await openReader(page, book.id);
   await expect(page.locator(".reader__float-back")).toHaveAttribute("aria-label", "返回图书");
-  await expect(page.locator(".reader__float-actions button").first()).toHaveAttribute(
-    "aria-label",
-    "阅读器菜单",
-  );
+  await expect(page.getByRole("button", { name: "全屏" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "阅读器菜单" })).toBeVisible();
   await page.getByRole("button", { name: "外观" }).click();
   await expect(page.locator(".reader-popover")).toContainText("字号");
   await page.keyboard.press("Escape");

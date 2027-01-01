@@ -22,6 +22,8 @@ interface ReaderChromeProps {
   effectiveColumns: ColumnCount;
   canDouble: boolean;
   appearanceOpen: boolean;
+  fullscreen: boolean;
+  fullscreenSupported: boolean;
   tocOpen: boolean;
   notesOpen: boolean;
   theme: { bg: string; fg: string; link: string };
@@ -29,6 +31,7 @@ interface ReaderChromeProps {
   onTogglePin: () => void;
   onToggleToc: () => void;
   onToggleNotes: () => void;
+  onToggleFullscreen: () => void;
   onGoToFraction: (fraction: number) => void;
   onChangeSettings: (patch: Partial<ReaderSettings>) => void;
   onResetSettings: () => void;
@@ -51,6 +54,8 @@ export function ReaderChrome({
   effectiveColumns,
   canDouble,
   appearanceOpen,
+  fullscreen,
+  fullscreenSupported,
   tocOpen,
   notesOpen,
   theme,
@@ -58,6 +63,7 @@ export function ReaderChrome({
   onTogglePin,
   onToggleToc,
   onToggleNotes,
+  onToggleFullscreen,
   onGoToFraction,
   onChangeSettings,
   onResetSettings,
@@ -92,6 +98,19 @@ export function ReaderChrome({
           </Link>
 
           <div className="reader__float-actions">
+            {fullscreenSupported && (
+              <button
+                type="button"
+                className="reader__float-button"
+                aria-label={fullscreen ? t("reader.exitFullscreen") : t("reader.fullscreen")}
+                title={fullscreen ? t("reader.exitFullscreen") : t("reader.fullscreen")}
+                aria-pressed={fullscreen}
+                onClick={onToggleFullscreen}
+              >
+                <Icon name={fullscreen ? "collapse" : "expand"} size={18} />
+              </button>
+            )}
+
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <button
