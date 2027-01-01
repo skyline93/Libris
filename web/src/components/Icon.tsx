@@ -21,7 +21,9 @@ export type IconName =
   | "trash"
   | "pin"
   | "offline"
-  | "retry";
+  | "retry"
+  | "expand"
+  | "collapse";
 
 const paths: Record<IconName, ReactNode> = {
   sidebar: (
@@ -104,6 +106,12 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M19 12a7 7 0 1 1-2.1-5" />
       <path d="M19 4.5V8h-3.5" />
     </>
+  ),
+  expand: (
+    <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5V9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" />
+  ),
+  collapse: (
+    <path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M15 4v3.5A1.5 1.5 0 0 0 16.5 9H20M20 15h-3.5A1.5 1.5 0 0 0 15 16.5V20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" />
   ),
 };
 

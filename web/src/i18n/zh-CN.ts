@@ -212,6 +212,8 @@ export default {
   "reader.pinOffline": "固定以便离线阅读",
   "reader.unpinOffline": "取消离线固定",
   "reader.appearance": "外观",
+  "reader.fullscreen": "全屏",
+  "reader.exitFullscreen": "退出全屏",
   "reader.readingPosition": "阅读位置",
   "reader.opening": "正在打开…",
   "reader.couldNotOpen": "无法打开这本书。",
