@@ -18,6 +18,7 @@ import { type TapZone, watchHostTaps } from "./reader-tap";
 import { visiblePositionFraction } from "./reading-position";
 import { DEFAULT_SETTINGS, type ReaderSettings } from "./settings";
 import { flattenToc, labelOf } from "./toc";
+import { anchorFromRange } from "./viewport-rect";
 
 /**
  * The controller is the only place that touches foliate directly. React reads
@@ -419,15 +420,9 @@ export class ReaderController {
     if (!annotation) {
       return;
     }
-    const rect = detail.range.getBoundingClientRect();
-    const doc = detail.range.startContainer.ownerDocument;
-    const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+    const anchor = anchorFromRange(detail.range);
     this.#store.patch({
-      activeAnnotation: {
-        annotation,
-        x: (frame?.left ?? 0) + rect.left + rect.width / 2,
-        y: (frame?.top ?? 0) + rect.bottom + 8,
-      },
+      activeAnnotation: anchor ? { annotation, anchor } : null,
       selection: null,
     });
   };

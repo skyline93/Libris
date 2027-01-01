@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Annotation, HighlightColor } from "../api/client";
 import { Icon } from "../components/Icon";
 import { HIGHLIGHT_COLORS } from "./annotations";
 import { usePanelDialog } from "./usePanelDialog";
+import { usePopoverPosition } from "./usePopoverPosition";
+import type { AnchorRect } from "./viewport-rect";
 
 interface AnnotationPopoverProps {
   annotation: Annotation;
-  x: number;
-  y: number;
+  anchor: AnchorRect;
   onSave: (note: string | null, color: HighlightColor) => void;
   onDelete: () => void;
   onDismiss: () => void;
@@ -17,8 +18,7 @@ interface AnnotationPopoverProps {
 /** Edit an existing highlight: note, colour or delete. */
 export function AnnotationPopover({
   annotation,
-  x,
-  y,
+  anchor,
   onSave,
   onDelete,
   onDismiss,
@@ -26,6 +26,7 @@ export function AnnotationPopover({
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const position = usePopoverPosition(root, anchor);
   const [note, setNote] = useState(annotation.note ?? "");
   const [color, setColor] = useState<HighlightColor>(annotation.color ?? "yellow");
 
@@ -43,8 +44,13 @@ export function AnnotationPopover({
     };
   }, [onDismiss]);
 
-  const left = Math.min(Math.max(x, 160), window.innerWidth - 160);
-  const top = Math.min(y, window.innerHeight - 270);
+  const style: CSSProperties = position
+    ? ({
+        left: position.left,
+        top: position.top,
+        "--arrow-x": `${position.arrowX}px`,
+      } as CSSProperties)
+    : { opacity: 0 };
 
   return (
     <div
@@ -54,7 +60,8 @@ export function AnnotationPopover({
       aria-modal="true"
       aria-label={t("selection.highlight")}
       tabIndex={-1}
-      style={{ left, top }}
+      data-placement={position?.placement}
+      style={style}
     >
       <header className="annotation__header">
         <p className="annotation__text">{annotation.text}</p>

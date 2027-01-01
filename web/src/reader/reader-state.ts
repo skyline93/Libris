@@ -3,6 +3,7 @@
 import type { Annotation } from "../api/client";
 import type { SelectionPoint } from "./annotations";
 import type { FlatTocItem } from "./toc";
+import type { AnchorRect } from "./viewport-rect";
 
 export interface ReaderLocation {
   cfi: string | null;
@@ -13,8 +14,7 @@ export interface ReaderLocation {
 
 export interface ActiveAnnotation {
   annotation: Annotation;
-  x: number;
-  y: number;
+  anchor: AnchorRect;
 }
 
 export interface ReaderSnapshot {

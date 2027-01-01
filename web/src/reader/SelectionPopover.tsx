@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { HighlightColor } from "../api/client";
 import { Icon } from "../components/Icon";
 import { HIGHLIGHT_COLORS } from "./annotations";
 import { usePanelDialog } from "./usePanelDialog";
+import { usePopoverPosition } from "./usePopoverPosition";
+import type { AnchorRect } from "./viewport-rect";
 
 interface SelectionPopoverProps {
-  x: number;
-  y: number;
+  anchor: AnchorRect;
   text: string;
   onCreate: (color: HighlightColor, note: string | null) => void;
   onDismiss: () => void;
 }
 
-export function SelectionPopover({ x, y, text, onCreate, onDismiss }: SelectionPopoverProps) {
+export function SelectionPopover({ anchor, text, onCreate, onDismiss }: SelectionPopoverProps) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const position = usePopoverPosition(root, anchor);
   const [composing, setComposing] = useState(false);
   const [note, setNote] = useState("");
   const [color, setColor] = useState<HighlightColor>("yellow");
@@ -40,15 +42,20 @@ export function SelectionPopover({ x, y, text, onCreate, onDismiss }: SelectionP
     }
   }, [composing]);
 
-  const left = Math.min(Math.max(x, 150), window.innerWidth - 150);
-  const top = Math.min(y, window.innerHeight - (composing ? 230 : 90));
-
   const submit = (next: HighlightColor) => {
     const trimmed = note.trim();
     onCreate(next, trimmed.length > 0 ? trimmed : null);
     setNote("");
     setComposing(false);
   };
+
+  const style: CSSProperties = position
+    ? ({
+        left: position.left,
+        top: position.top,
+        "--arrow-x": `${position.arrowX}px`,
+      } as CSSProperties)
+    : { opacity: 0 };
 
   return (
     <div
@@ -58,7 +65,8 @@ export function SelectionPopover({ x, y, text, onCreate, onDismiss }: SelectionP
       aria-modal="true"
       aria-label={t("selection.highlight")}
       tabIndex={-1}
-      style={{ left, top }}
+      data-placement={position?.placement}
+      style={style}
     >
       <div className="selection__colors">
         {HIGHLIGHT_COLORS.map((entry) => (
