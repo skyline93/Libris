@@ -130,6 +130,40 @@ Continuous integration runs the same checks, plus
 [cargo-deny](https://embarkstudios.github.io/cargo-deny/) for dependency
 licenses.
 
+### Knowledge-layer engines
+
+What `libris process` builds for a book (entities, relations, vectors and the
+story map) is stored per snapshot version. By default it is kept in JSON files
+and searched in memory, which needs nothing beyond the Rust toolchain. Two
+optional Cargo features keep it in embedded databases instead; both engines
+pass the same contract tests as the default one.
+
+| Feature | Engine | Adds to a build |
+| --- | --- | --- |
+| `backend-lbug` | the graph in [Ladybug](https://github.com/LadybugDB/ladybug) (`lbug`) | a C++ toolchain and OpenSSL 3 |
+| `backend-lance` | the vectors in [LanceDB](https://lancedb.com/) (`lancedb`) | a large Rust dependency tree: minutes and gigabytes of build output |
+
+```sh
+cargo build --release --features backend-lbug,backend-lance
+```
+
+`backend-lance` is the one place where the dependency tree leaves the
+permissive-only rule: `lancedb` pulls in `option-ext` (MPL-2.0) through
+`lance-index -> dirs -> dirs-sys`. `deny.toml` records it as the single
+exception.
+
+A snapshot is read back with the engine that wrote it. A server built without
+a feature keeps reading snapshots the default engines wrote and sees an empty
+knowledge layer for snapshots it cannot open; rebuild those with
+`libris process --book <book-id> --base-url <url> --token <token>`.
+
+`lbug` links a prebuilt Ladybug library that its build script downloads from
+the project's GitHub releases. Set `LBUG_VERSION` to the version of the crate
+in `server/Cargo.toml` so that the library matches the headers the crate was
+written against; CI does. To compile the library from the source the crate
+carries instead, set `LBUG_BUILD_FROM_SOURCE=1`. On macOS with Homebrew that
+also needs `OPENSSL_ROOT_DIR` and `CMAKE_PREFIX_PATH` to point at `openssl@3`.
+
 ## Contributing
 
 Follow GitHub Flow: branch from `main`, open a pull request, and merge only when

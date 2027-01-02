@@ -45,6 +45,38 @@ pub enum EntityKind {
     Concept,
 }
 
+impl EntityKind {
+    /// Every kind, for prompts and mapping.
+    pub const ALL: [Self; 5] = [
+        Self::Person,
+        Self::Place,
+        Self::Organization,
+        Self::Object,
+        Self::Concept,
+    ];
+
+    /// Name used on the wire and in prompts.
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Place => "place",
+            Self::Organization => "organization",
+            Self::Object => "object",
+            Self::Concept => "concept",
+        }
+    }
+
+    /// Parse a kind name, falling back to [`EntityKind::Concept`].
+    #[must_use]
+    pub fn parse(name: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.as_str() == name.trim().to_ascii_lowercase())
+            .unwrap_or(Self::Concept)
+    }
+}
+
 /// The controlled predicates a relation is mapped to. The verb the text used
 /// is kept beside it as `raw`, so nothing is lost by the mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -234,6 +266,29 @@ pub enum VectorKind {
     Entity,
 }
 
+impl VectorKind {
+    /// Every kind, for prompts and mapping.
+    pub const ALL: [Self; 2] = [Self::Passage, Self::Entity];
+
+    /// Name used on the wire and in storage.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Passage => "passage",
+            Self::Entity => "entity",
+        }
+    }
+
+    /// Parse a kind name, falling back to [`VectorKind::Passage`].
+    #[must_use]
+    pub fn parse(name: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.as_str() == name.trim().to_ascii_lowercase())
+            .unwrap_or(Self::Passage)
+    }
+}
+
 /// One embedded item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VectorRow {
@@ -282,6 +337,19 @@ mod tests {
         }
         assert_eq!(Predicate::parse("smells like"), Predicate::RelatedTo);
         assert_eq!(Predicate::parse(" WORKS_FOR "), Predicate::WorksFor);
+    }
+
+    #[test]
+    fn kinds_round_trip() {
+        for kind in EntityKind::ALL {
+            assert_eq!(EntityKind::parse(kind.as_str()), kind);
+        }
+        for kind in VectorKind::ALL {
+            assert_eq!(VectorKind::parse(kind.as_str()), kind);
+        }
+        assert_eq!(EntityKind::parse("PERSON"), EntityKind::Person);
+        assert_eq!(EntityKind::parse("alien"), EntityKind::Concept);
+        assert_eq!(VectorKind::parse("chapter"), VectorKind::Passage);
     }
 
     #[test]

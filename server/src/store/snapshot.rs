@@ -12,8 +12,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::engine;
 use super::graph::Graph;
-use super::memory::{MemoryGraph, MemoryVectors};
 use super::model::{BookId, GraphBatch, KbVersion, VectorRow};
 use super::vectors::Vectors;
 use crate::db::Db;
@@ -169,8 +169,7 @@ impl SnapshotStore {
     ///
     /// Returns an error when the snapshot cannot be opened.
     pub fn open_graph(&self, book: &str, version: KbVersion) -> Result<Arc<dyn Graph>> {
-        let path = self.dir(book, version)?.join("graph.json");
-        Ok(Arc::new(MemoryGraph::open(book.to_owned(), path)?))
+        engine::open_graph(book, &self.dir(book, version)?)
     }
 
     /// Open the vectors of one version.
@@ -179,8 +178,7 @@ impl SnapshotStore {
     ///
     /// Returns an error when the snapshot cannot be opened.
     pub fn open_vectors(&self, book: &str, version: KbVersion) -> Result<Arc<dyn Vectors>> {
-        let path = self.dir(book, version)?.join("vectors.json");
-        Ok(Arc::new(MemoryVectors::open(book.to_owned(), path)?))
+        engine::open_vectors(book, &self.dir(book, version)?)
     }
 
     /// Check a finished build against its engines and write its manifest.
@@ -343,6 +341,8 @@ impl SnapshotStore {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for version in &versions {
             let dir = self.dir(book, KbVersion(*version))?;
+            // A native engine holds its file open; let it go before deleting.
+            engine::close(&dir);
             if let Err(error) = std::fs::remove_dir_all(&dir)
                 && error.kind() != std::io::ErrorKind::NotFound
             {

@@ -61,7 +61,9 @@ The server serves `web/dist` at `/` and the JSON API under `/api`.
 - Keep the server a single binary and avoid new layers unless they earn their
   place. Prefer an established crate or package over a home-grown module.
 - Dependencies must be permissively licensed (MIT, Apache-2.0, BSD, ISC, Zlib).
-  No GPL, AGPL, LGPL or MPL dependencies.
+  No GPL, AGPL, LGPL or MPL dependencies. The one recorded exception is
+  `option-ext` (MPL-2.0), reached through the optional `backend-lance`
+  feature; see `deny.toml`.
 - Schema migrations carry stable string ids in `server/src/db/migrate.rs`:
   `main` uses `m001`–`m099`, long-lived branches reserve `m100`–`m199`. A
   merged migration is never renumbered, and the registry stays sorted.
