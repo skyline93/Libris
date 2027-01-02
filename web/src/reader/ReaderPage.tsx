@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
 import { errorText } from "../i18n/errors";
-import { readBookFile, storeBookFile } from "../store/bookFiles";
+import { pendingBookFile, readBookFile, storeBookFile } from "../store/bookFiles";
 import { nextTimestamp } from "../store/clock";
 import { deleteAnnotation, saveAnnotation } from "../store/mutations";
 import { pushNotice } from "../store/notices";
@@ -49,6 +49,16 @@ export function ReaderPage() {
       const local = await readBookFile(id);
       if (local && local.size > 0) {
         return new File([local], `${id}.epub`, { type: "application/epub+zip" });
+      }
+      // A prefetch on hover or press may already be downloading this book;
+      // wait for that instead of starting a second request.
+      const pending = pendingBookFile(id);
+      if (pending) {
+        await pending;
+        const fetched = await readBookFile(id);
+        if (fetched && fetched.size > 0) {
+          return new File([fetched], `${id}.epub`, { type: "application/epub+zip" });
+        }
       }
       let response: Response;
       try {

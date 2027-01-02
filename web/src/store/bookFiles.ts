@@ -107,6 +107,11 @@ export async function removeBookFile(bookId: string): Promise<void> {
   }
 }
 
+/** The download already running for a book, if any. */
+export function pendingBookFile(bookId: string): Promise<boolean> | undefined {
+  return inflight.get(bookId);
+}
+
 /**
  * Make sure a book is on the device. Safe to call on hover or focus: an
  * existing copy is a no-op and concurrent calls share one download.
