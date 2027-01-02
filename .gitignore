@@ -19,6 +19,9 @@
 # Process documents (see .agents/rules/project.md)
 /docs/decisions/
 
+# Recordings of a real model: large, and tied to one model. Keep them local.
+/evals/reading/cassettes/*-deepseek*.json
+
 # Editor and OS files
 .DS_Store
 .idea/

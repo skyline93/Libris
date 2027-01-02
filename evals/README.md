@@ -23,7 +23,9 @@ spoilers. This harness measures those properties in two layers:
   position they are asked at, the facts an answer must cover, the verbatim
   evidence, and the phrases an answer at that position must never contain. The
   checker validates the questions against the book itself, so wrong gold data
-  is caught before it is graded.
+  is caught before it is graded. The `knowledge` set holds the questions that
+  need the knowledge layer: recaps, relations and motives that plain text
+  retrieval does not answer.
 
 Results are written to `reading/runs/<label>/`: `components.json` or
 `answers.jsonl`, `report.md`, `manifest.json`, and for an end-to-end run the
@@ -46,6 +48,8 @@ cargo run --manifest-path evals/Cargo.toml -- stats
 cargo run --manifest-path evals/Cargo.toml -- manifest
 cargo run --manifest-path evals/Cargo.toml -- run --set dev \
   --cassettes evals/reading/cassettes/eval-story-dev.json --out local-dev
+cargo run --manifest-path evals/Cargo.toml -- pipeline \
+  --upstream http://127.0.0.1:11434/v1 --out local-pipeline
 ```
 
 - `check-sets` validates `reading/sets/*.jsonl` against the books in
@@ -65,6 +69,33 @@ cargo run --manifest-path evals/Cargo.toml -- run --set dev \
   validity rate is under 0.99.
 - `compare` runs a sign test on key facts between two `answers.jsonl` files, and
   `kappa` measures agreement between two ratings files.
+- `pipeline` builds the knowledge layer of the fixture book with a real model
+  and measures it against `reading/gold/relations-eval-story.json`: the
+  entities and relations it found, the predicates it chose, the beats it
+  wrote and the summaries it gave. It writes `pipeline.json`, `graph.json` and
+  `chapters.json` next to the numbers, so a reader can judge them.
+
+### A real model
+
+The harness asks the upstream for the models it names:
+
+```sh
+cargo run --manifest-path evals/Cargo.toml -- run --set knowledge \
+  --upstream http://127.0.0.1:11434/v1 \
+  --chat-model qwen3:8b --embed-model bge-m3 \
+  --record evals/reading/cassettes/eval-story-knowledge-mine.json \
+  --out record-knowledge
+```
+
+- `--chat-model` and `--embed-model` name the models the upstream knows; they
+  default to `LIBRIS_LLM_MODEL` and `LIBRIS_EMBED_MODEL`. The keys the
+  endpoint wants come from `LIBRIS_LLM_API_KEY` and `LIBRIS_EMBED_API_KEY`.
+- `--record` writes a cassette of the exchange, so the run can be replayed
+  later without the model.
+- `--knowledge` builds the knowledge layer of the book first, so the run
+  measures the assistant with the knowledge layer under it; without the flag
+  the same questions are asked over plain text retrieval.
+- `pipeline` measures the knowledge layer itself.
 
 ### Cassettes
 
