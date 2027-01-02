@@ -29,19 +29,28 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
   await openReader(page, book.id);
 
   // selectionchange alone (touch handles / keyboard selection) must open the popover.
-  await page.evaluate(() => {
+  const picked = await page.evaluate(() => {
     const view = document.querySelector("foliate-view");
     const content = view?.renderer?.getContents?.()[0];
     const doc = content?.doc;
     if (!doc) {
-      return;
+      return "no-chapter";
     }
+    const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
+    const offsetLeft = frame?.left ?? 0;
     const paragraph = [...doc.querySelectorAll("p")].find((element) => {
       const rect = element.getBoundingClientRect();
-      return rect.top > 100 && rect.top < 700;
+      // The paginator lays every page of the chapter side by side, so only a
+      // paragraph inside the visible column can host an on-screen selection.
+      return (
+        rect.top > 100 &&
+        rect.top < 700 &&
+        offsetLeft + rect.left >= 0 &&
+        offsetLeft + rect.right <= window.innerWidth
+      );
     });
     if (!paragraph?.firstChild) {
-      return;
+      return "no-visible-paragraph";
     }
     const range = doc.createRange();
     range.setStart(paragraph.firstChild, 0);
@@ -49,7 +58,9 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
     const selection = doc.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
+    return "selected";
   });
+  expect(picked).toBe("selected");
   await expect(page.locator(".selection")).toBeVisible();
   // The popover sits above the text and its arrow points at the selection.
   const placement = await page.evaluate(() => {
