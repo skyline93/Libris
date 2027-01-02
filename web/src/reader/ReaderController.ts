@@ -5,6 +5,7 @@ import type { Annotation } from "../api/client";
 import i18n from "../i18n";
 import { readBookSnapshot, saveBookSnapshot } from "../store/bookSnapshots";
 import { AnnotationPainter, drawAnnotationEvent } from "./annotation-painter";
+import { openBook } from "./book-cache";
 import type {
   FoliateView,
   LoadDetail,
@@ -237,7 +238,8 @@ export class ReaderController {
     try {
       element.close?.();
       const snapshot = await readBookSnapshot(bookId);
-      await element.open(blob, { snapshot, takeSnapshot: true });
+      const book = await openBook(bookId, blob, { snapshot, takeSnapshot: true });
+      await element.open(book);
       // A restored book hands no snapshot back; a parsed one does, including
       // when an unusable snapshot made the engine parse again.
       const fresh = element.book?.snapshot;

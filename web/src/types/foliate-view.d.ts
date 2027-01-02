@@ -1,5 +1,8 @@
 /** foliate-js ships plain ES modules without type declarations. */
-declare module "foliate-js/view.js";
+declare module "foliate-js/view.js" {
+  import type { FoliateBook, FoliateOpenOptions } from "../reader/foliate-types";
+  export function makeBook(file: Blob, options?: FoliateOpenOptions): Promise<FoliateBook>;
+}
 declare module "foliate-js/epub.js" {
   export class EPUB {
     constructor(loader: unknown);
