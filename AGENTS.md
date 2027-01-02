@@ -23,6 +23,9 @@ EPUB books in the browser.
 - `web/` — Vite, React, react-router, TanStack Query, zustand, Biome.
   The reader lives in `web/src/reader/`; `FoliateView` is the only file that
   talks to the engine directly.
+- `evals/` — `libris-eval`, the evaluation harness. It is a separate crate and
+  workspace, so it stays out of the server binary; run it with
+  `cargo run --manifest-path evals/Cargo.toml -- components`.
 - `vendor/foliate-js` — the reading engine, pinned as a git submodule. Clone
   with `--recurse-submodules` and bump the pin deliberately.
 - `docs/` — public project documentation only. Design and process documents go
@@ -42,6 +45,8 @@ EPUB books in the browser.
 | Web test | `pnpm --dir web test` |
 | Web dev server | `pnpm --dir web dev` |
 | Web build | `pnpm --dir web build` |
+| Eval tests | `cargo test --manifest-path evals/Cargo.toml` |
+| Component evals | `cargo run --manifest-path evals/Cargo.toml -- components` |
 
 The server serves `web/dist` at `/` and the JSON API under `/api`.
 

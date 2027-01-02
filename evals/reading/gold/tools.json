@@ -1,0 +1,173 @@
+[
+  {
+    "name": "get_book",
+    "description": "Fetch one book's metadata, table of contents and reading status.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "book_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "book_id"
+      ],
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  },
+  {
+    "name": "get_reading_context",
+    "description": "Return a book's metadata, progress and the passages around the reader's position.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "book_id": {
+          "type": "string"
+        },
+        "section": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "book_id"
+      ],
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  },
+  {
+    "name": "list_books",
+    "description": "List books in the library, newest first, optionally filtered by reading status.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "none",
+            "want",
+            "reading",
+            "finished"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  },
+  {
+    "name": "read_section",
+    "description": "Read one chapter as passages, up to the reader's current position.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "book_id": {
+          "type": "string"
+        },
+        "section": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "book_id",
+        "section"
+      ],
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  },
+  {
+    "name": "search_in_book",
+    "description": "Search one book's passages, limited to the reader's current position.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "book_id": {
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "book_id",
+        "q"
+      ],
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  },
+  {
+    "name": "search_library",
+    "description": "Search the text of every book and return passages with book and chapter targets.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "q": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  },
+  {
+    "name": "verify_quote",
+    "description": "Check that a quote appears verbatim in a passage and return its citation.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "passage_id": {
+          "type": "string"
+        },
+        "quote": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "passage_id",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "permission": "read",
+    "timeout_ms": 10000,
+    "spends_model_budget": false
+  }
+]

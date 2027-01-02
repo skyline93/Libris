@@ -116,6 +116,19 @@ pub async fn import(
     }
 }
 
+/// Import an EPUB that is already in memory.
+///
+/// # Errors
+///
+/// Returns the same errors as [`import`].
+pub async fn import_bytes(
+    state: &AppState,
+    bytes: Vec<u8>,
+    fallback_title: String,
+) -> Result<Imported> {
+    import(state, axum::body::Body::from(bytes), fallback_title).await
+}
+
 async fn write_and_hash(
     body: axum::body::Body,
     path: &Path,
