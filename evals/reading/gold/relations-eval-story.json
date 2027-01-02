@@ -1,0 +1,419 @@
+{
+  "book": "eval-story",
+  "note": "What a careful reader of the story finds in it. Relations list the predicates the text supports; a relation is found when the model names the same pair and uses one of them.",
+  "entities": [
+    {
+      "name": "Mira Voss",
+      "kind": "person",
+      "aliases": [
+        "Mira",
+        "Captain Mira Voss"
+      ]
+    },
+    {
+      "name": "Old Tam",
+      "kind": "person",
+      "aliases": [
+        "Tam"
+      ]
+    },
+    {
+      "name": "Anselm Reid",
+      "kind": "person",
+      "aliases": [
+        "Anselm",
+        "Reid",
+        "the harbour master"
+      ]
+    },
+    {
+      "name": "Halcyon",
+      "kind": "object",
+      "aliases": [
+        "the cutter Halcyon",
+        "cutter Halcyon"
+      ]
+    },
+    {
+      "name": "Corrow Point",
+      "kind": "place",
+      "aliases": [
+        "the light at Corrow Point",
+        "the Corrow light"
+      ]
+    },
+    {
+      "name": "Corrow",
+      "kind": "place",
+      "aliases": [
+        "the town of Corrow",
+        "the town"
+      ]
+    },
+    {
+      "name": "Marigold",
+      "kind": "object",
+      "aliases": [
+        "the brigantine Marigold",
+        "brigantine Marigold"
+      ]
+    },
+    {
+      "name": "Brenn",
+      "kind": "place",
+      "aliases": [
+        "a merchant house in Brenn"
+      ]
+    },
+    {
+      "name": "the far-side lamp",
+      "kind": "object",
+      "aliases": [
+        "the lamp on the far side of the bay",
+        "the lamp",
+        "a lamp blinked from the far side of the bay"
+      ]
+    },
+    {
+      "name": "the reef",
+      "kind": "place",
+      "aliases": [
+        "reef below the point",
+        "the reef below the point"
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "from": "Mira Voss",
+      "to": "Halcyon",
+      "predicates": [
+        "related_to",
+        "owns"
+      ],
+      "quote": "Captain Mira Voss had commanded the cutter Halcyon for nine winters",
+      "section": 0,
+      "raw": "commanded"
+    },
+    {
+      "from": "Old Tam",
+      "to": "Corrow Point",
+      "predicates": [
+        "works_for"
+      ],
+      "quote": "Old Tam kept the light at Corrow Point",
+      "section": 0,
+      "raw": "kept"
+    },
+    {
+      "from": "Anselm Reid",
+      "to": "Corrow",
+      "predicates": [
+        "works_for"
+      ],
+      "quote": "the harbour master, Anselm Reid",
+      "section": 3,
+      "raw": "harbour master"
+    },
+    {
+      "from": "Anselm Reid",
+      "to": "Corrow Point",
+      "predicates": [
+        "causes",
+        "opposes"
+      ],
+      "quote": "extinguish the light on the night of the solstice",
+      "section": 3,
+      "raw": "extinguish"
+    },
+    {
+      "from": "Old Tam",
+      "to": "the far-side lamp",
+      "predicates": [
+        "knows"
+      ],
+      "quote": "Tam admitted he had seen the lamp for a month",
+      "section": 1,
+      "raw": "seen"
+    },
+    {
+      "from": "Mira Voss",
+      "to": "Marigold",
+      "predicates": [
+        "helps"
+      ],
+      "quote": "Mira launched the boat with four volunteers",
+      "section": 2,
+      "raw": "launched"
+    },
+    {
+      "from": "Marigold",
+      "to": "Corrow Point",
+      "predicates": [
+        "related_to"
+      ],
+      "quote": "The brigantine Marigold struck the reef below the point during the gale",
+      "section": 2,
+      "raw": "struck"
+    },
+    {
+      "from": "Anselm Reid",
+      "to": "Old Tam",
+      "predicates": [
+        "opposes",
+        "harms"
+      ],
+      "quote": "Reid's defence was that the light had failed because Tam was drunk",
+      "section": 4,
+      "raw": "drunk"
+    },
+    {
+      "from": "Mira Voss",
+      "to": "Anselm Reid",
+      "predicates": [
+        "opposes"
+      ],
+      "quote": "Mira testified for two hours",
+      "section": 4,
+      "raw": "testified"
+    },
+    {
+      "from": "Mira Voss",
+      "to": "Corrow Point",
+      "predicates": [
+        "works_for"
+      ],
+      "quote": "The town offered the post to Mira",
+      "section": 5,
+      "raw": "offered"
+    },
+    {
+      "from": "Anselm Reid",
+      "to": "Brenn",
+      "predicates": [
+        "related_to"
+      ],
+      "quote": "Each payment was signed by the harbour master, Anselm Reid",
+      "section": 3,
+      "raw": "signed"
+    },
+    {
+      "from": "Marigold",
+      "to": "the reef",
+      "predicates": [
+        "related_to"
+      ],
+      "raw": "struck",
+      "quote": "The brigantine Marigold struck the reef below the point during the gale",
+      "section": 2
+    }
+  ],
+  "beats": [
+    {
+      "section": 0,
+      "text": "Mira Voss commanded the cutter Halcyon for nine winters before the harbour master moved her to the lighthouse",
+      "phrases": [
+        "commanded the cutter Halcyon",
+        "moved her to the lighthouse"
+      ]
+    },
+    {
+      "section": 0,
+      "text": "Old Tam kept the light at Corrow Point",
+      "phrases": [
+        "Old Tam kept the light",
+        "Corrow Point"
+      ]
+    },
+    {
+      "section": 0,
+      "text": "Mira noticed that the logbook had no entries for November",
+      "phrases": [
+        "no entries for November"
+      ]
+    },
+    {
+      "section": 1,
+      "text": "A lamp blinked from the far side of the bay on the third night of December, repeating the same pattern every hour",
+      "phrases": [
+        "lamp blinked from the far side",
+        "third night of December"
+      ]
+    },
+    {
+      "section": 1,
+      "text": "Mira counted the flashes and wrote them in her own notebook",
+      "phrases": [
+        "counted the flashes",
+        "her own notebook"
+      ]
+    },
+    {
+      "section": 1,
+      "text": "Tam had seen the lamp for a month; the harbour master said the light on the far side was a fishing boat",
+      "phrases": [
+        "seen the lamp for a month",
+        "was a fishing boat"
+      ]
+    },
+    {
+      "section": 2,
+      "text": "The brigantine Marigold struck the reef below the point during the gale and the light was dark for the last hour of the watch",
+      "phrases": [
+        "Marigold struck the reef",
+        "light was dark for the last hour"
+      ]
+    },
+    {
+      "section": 2,
+      "text": "Mira launched the boat with four volunteers and pulled eleven sailors from the water",
+      "phrases": [
+        "four volunteers",
+        "eleven sailors"
+      ]
+    },
+    {
+      "section": 2,
+      "text": "The captain of the Marigold swore the Corrow light had gone out on purpose, having seen a man on the gallery with a lantern",
+      "phrases": [
+        "gone out on purpose",
+        "man on the gallery with a lantern"
+      ]
+    },
+    {
+      "section": 3,
+      "text": "The chandler showed Mira a ledger with two sets of numbers",
+      "phrases": [
+        "ledger with two sets of numbers"
+      ]
+    },
+    {
+      "section": 3,
+      "text": "The second column of the ledger listed payments from a merchant house in Brenn since October, each signed by the harbour master Anselm Reid",
+      "phrases": [
+        "merchant house in Brenn",
+        "signed by the harbour master"
+      ]
+    },
+    {
+      "section": 3,
+      "text": "A note beside the last entry read: extinguish the light on the night of the solstice",
+      "phrases": [
+        "extinguish the light on the night of the solstice"
+      ]
+    },
+    {
+      "section": 3,
+      "text": "Mira copied the page before the chandler could close the book",
+      "phrases": [
+        "copied the page"
+      ]
+    },
+    {
+      "section": 4,
+      "text": "The magistrate came from Brenn on the mail packet and Anselm Reid was arrested on the pier",
+      "phrases": [
+        "magistrate came from Brenn",
+        "arrested on the pier"
+      ]
+    },
+    {
+      "section": 4,
+      "text": "Mira testified for two hours, producing her notebook and the copy of the ledger",
+      "phrases": [
+        "testified for two hours",
+        "copy of the ledger"
+      ]
+    },
+    {
+      "section": 4,
+      "text": "Reid's defence was that the light had failed because Tam was drunk, and Tam answered that he had not touched spirits since his wife died",
+      "phrases": [
+        "because Tam was drunk",
+        "since his wife died"
+      ]
+    },
+    {
+      "section": 4,
+      "text": "The magistrate bound Reid over for the assizes in the spring",
+      "phrases": [
+        "bound Reid over for the assizes"
+      ]
+    },
+    {
+      "section": 5,
+      "text": "Tam gave notice the week after the trial, saying the light deserved a keeper who could sleep",
+      "phrases": [
+        "gave notice the week after the trial",
+        "keeper who could sleep"
+      ]
+    },
+    {
+      "section": 5,
+      "text": "The town offered the post to Mira, and she accepted on condition that the logbook be kept every night",
+      "phrases": [
+        "offered the post to Mira",
+        "logbook be kept every night"
+      ]
+    },
+    {
+      "section": 5,
+      "text": "Her first entry was the date and the weather, the second the count of gulls",
+      "phrases": [
+        "the date and the weather",
+        "the count of gulls"
+      ]
+    },
+    {
+      "section": 5,
+      "text": "The lamp on the far side of the bay never blinked again",
+      "phrases": [
+        "never blinked again"
+      ]
+    }
+  ],
+  "summaries": [
+    {
+      "section": 0,
+      "phrases": [
+        "Halcyon",
+        "Corrow Point"
+      ]
+    },
+    {
+      "section": 1,
+      "phrases": [
+        "lamp",
+        "pattern"
+      ]
+    },
+    {
+      "section": 2,
+      "phrases": [
+        "Marigold",
+        "reef"
+      ]
+    },
+    {
+      "section": 3,
+      "phrases": [
+        "ledger",
+        "Reid"
+      ]
+    },
+    {
+      "section": 4,
+      "phrases": [
+        "Reid",
+        "trial"
+      ]
+    },
+    {
+      "section": 5,
+      "phrases": [
+        "Mira",
+        "logbook"
+      ]
+    }
+  ]
+}

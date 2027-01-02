@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use libris_eval::pipeline;
 use libris_eval::run::{self, Record, Source};
 use libris_eval::{components, fixture, packet, report, scripted, server, sets, stats};
 
@@ -15,6 +16,8 @@ const USAGE: &str = "usage:
   libris-eval manifest                   print the provenance of the committed sets
   libris-eval stats                      print reference values of the sign test and kappa
   libris-eval scripted [--port N]        serve the deterministic stand-in used to record a cassette
+  libris-eval pipeline --upstream URL [--chat-model NAME] [--embed-model NAME] [--out LABEL]
+                                         build the knowledge layer of the fixture book and measure it
   libris-eval run --set NAME (--cassettes FILE | --record FILE --upstream URL | --upstream URL)
                                          [--out LABEL] [--limit N]
                                          [--chat-model NAME] [--embed-model NAME] [--knowledge]
@@ -36,6 +39,7 @@ async fn main() -> ExitCode {
         }
         Some("scripted") => serve_scripted(&args[1..]).await,
         Some("run") => run_set(&args[1..]).await,
+        Some("pipeline") => run_pipeline(&args[1..]).await,
         Some("compare") => compare(&args[1..]),
         Some("kappa") => kappa(&args[1..]),
         _ => Err(USAGE.to_owned()),
@@ -271,6 +275,32 @@ async fn run_set(args: &[String]) -> Result<(), String> {
         knowledge,
     };
     run::run(&options).await
+}
+
+async fn run_pipeline(args: &[String]) -> Result<(), String> {
+    let mut upstream = None;
+    let mut chat_model = None;
+    let mut embed_model = None;
+    let mut label = None;
+    let mut index = 0;
+    while index < args.len() {
+        let value = args.get(index + 1).ok_or_else(|| USAGE.to_owned())?;
+        match args[index].as_str() {
+            "--upstream" => upstream = Some(value.clone()),
+            "--chat-model" => chat_model = Some(value.clone()),
+            "--embed-model" => embed_model = Some(value.clone()),
+            "--out" => label = Some(value.clone()),
+            _ => return Err(USAGE.to_owned()),
+        }
+        index += 2;
+    }
+    let options = pipeline::Options {
+        upstream: upstream.ok_or_else(|| USAGE.to_owned())?,
+        chat_model: chat_model.or_else(|| std::env::var("LIBRIS_LLM_MODEL").ok()),
+        embed_model: embed_model.or_else(|| std::env::var("LIBRIS_EMBED_MODEL").ok()),
+        label: label.unwrap_or_else(|| "pipeline".to_owned()),
+    };
+    pipeline::run(&options).await
 }
 
 fn read_records(path: &str) -> Result<Vec<Record>, String> {
