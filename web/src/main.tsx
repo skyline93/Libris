@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { queryClient, SEVEN_DAYS, shouldPersistQueryKey } from "./api/queryClient";
 import { router } from "./router";
+import { enforceCanonicalOrigin } from "./store/canonicalOrigin";
 import { syncClock } from "./store/clock";
 import { startOutbox } from "./store/outbox";
 import { persister } from "./store/persister";
@@ -48,7 +49,11 @@ registerSW({
 void syncClock();
 void loadPins();
 requestPersistentStorage();
-startOutbox();
+// Start replaying only once the canonical-origin check has settled, so a page
+// opened on an alternate hostname does not write from the wrong origin.
+void enforceCanonicalOrigin().then(() => {
+  startOutbox();
+});
 
 const container = document.getElementById("root");
 if (!container) {

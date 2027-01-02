@@ -16,11 +16,20 @@ export { describeOp, mergeBody, retryDelay } from "./outboxFormat";
 export interface OutboxState {
   online: boolean;
   ops: OutboxOp[];
+  /** A drain is currently sending operations. */
+  syncing: boolean;
+  /** Earliest moment a queued operation may be retried, when it is waiting. */
+  nextRetryAt: number | null;
+  /** Message from the last failed attempt of a still-queued operation. */
+  lastError: string | null;
 }
 
 export const useOutbox = create<OutboxState>(() => ({
   online: typeof navigator === "undefined" ? true : navigator.onLine !== false,
   ops: [],
+  syncing: false,
+  nextRetryAt: null,
+  lastError: null,
 }));
 
 function isOnline(): boolean {
@@ -70,31 +79,56 @@ async function refreshOutboxState(): Promise<void> {
   const db = await getDb();
   const ops = await db.getAll("outbox");
   ops.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-  useOutbox.setState({ ops, online: isOnline() });
+  const now = Date.now();
+  const live = ops.filter((op) => !op.dead);
+  let nextRetryAt: number | null = null;
+  for (const op of live) {
+    if (op.nextAttemptAt > now && (nextRetryAt === null || op.nextAttemptAt < nextRetryAt)) {
+      nextRetryAt = op.nextAttemptAt;
+    }
+  }
+  const lastError = live.find((op) => op.attempts > 0 && op.error)?.error ?? null;
+  useOutbox.setState({ ops, online: isOnline(), nextRetryAt, lastError });
+}
+
+/** Clear retry backoff so a drain attempts every queued operation now. */
+async function clearBackoff(): Promise<void> {
+  const db = await getDb();
+  const ops = await db.getAll("outbox");
+  for (const op of ops) {
+    if (!op.dead && op.seq !== undefined) {
+      await db.put("outbox", { ...op, attempts: 0, nextAttemptAt: 0, error: null });
+    }
+  }
 }
 
 async function drain(): Promise<void> {
+  useOutbox.setState({ syncing: true });
   let processed = false;
-  for (;;) {
-    if (!isOnline()) {
-      break;
+  try {
+    for (;;) {
+      if (!isOnline()) {
+        break;
+      }
+      const db = await getDb();
+      const ops = await db.getAll("outbox");
+      ops.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+      const now = Date.now();
+      const op = ops.find((item) => !item.dead && item.nextAttemptAt <= now);
+      if (!op) {
+        break;
+      }
+      const result = await sendOp(op);
+      if (result === "stop") {
+        break;
+      }
+      processed = true;
     }
-    const db = await getDb();
-    const ops = await db.getAll("outbox");
-    ops.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-    const now = Date.now();
-    const op = ops.find((item) => !item.dead && item.nextAttemptAt <= now);
-    if (!op) {
-      break;
-    }
-    const result = await sendOp(op);
-    if (result === "stop") {
-      break;
-    }
-    processed = true;
+  } finally {
+    await refreshOutboxState();
+    useOutbox.setState({ syncing: false });
   }
 
-  await refreshOutboxState();
   const live = useOutbox.getState().ops.filter((op) => !op.dead);
   if (processed && live.length === 0) {
     for (const key of ["books", "book", "progress", "annotations", "settings", "stats"]) {
@@ -105,19 +139,40 @@ async function drain(): Promise<void> {
 
 let flushing: Promise<void> | null = null;
 
-/** Replay queued writes serially, guarded by a Web Lock across tabs. */
-export function flushOutbox(): Promise<void> {
+export interface FlushOptions {
+  /** Ignore retry backoff, as the manual "Sync Now" action does. */
+  force?: boolean;
+}
+
+/**
+ * Replay queued writes serially, guarded by a Web Lock across tabs.
+ *
+ * A forced flush clears the backoff first, so it sends immediately even when a
+ * previous failure scheduled a retry minutes in the future. Backoff is cleared
+ * before the drain rather than bypassed inside it, so a failing operation is
+ * attempted once per call instead of looping.
+ */
+export function flushOutbox(options: FlushOptions = {}): Promise<void> {
+  const force = options.force === true;
   if (flushing) {
-    return flushing;
+    if (!force) {
+      return flushing;
+    }
+    // Queue one forced pass after the drain that is already running.
+    return flushing.then(() => flushOutbox({ force: true }));
   }
   flushing = (async () => {
     try {
-      if (typeof navigator !== "undefined" && navigator.locks) {
-        await navigator.locks.request("libris-outbox", async () => {
-          await drain();
-        });
-      } else {
+      const run = async () => {
+        if (force) {
+          await clearBackoff();
+        }
         await drain();
+      };
+      if (typeof navigator !== "undefined" && navigator.locks) {
+        await navigator.locks.request("libris-outbox", run);
+      } else {
+        await run();
       }
     } finally {
       flushing = null;
@@ -189,5 +244,11 @@ export function startOutbox(): () => void {
 
 /** Exposed for tests: reset the in-memory state. */
 export function resetOutboxState() {
-  useOutbox.setState({ ops: [], online: true });
+  useOutbox.setState({
+    ops: [],
+    online: true,
+    syncing: false,
+    nextRetryAt: null,
+    lastError: null,
+  });
 }

@@ -7,6 +7,7 @@ export interface ApiErrorBody {
 export interface ClientConfig {
   version: string;
   server_time: number;
+  canonical_origin: string | null;
   features: { ai: boolean; notes: boolean };
 }
 

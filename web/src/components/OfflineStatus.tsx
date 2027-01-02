@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   describeOp,
@@ -10,18 +10,10 @@ import {
   retryOp,
   useOutbox,
 } from "../store/outbox";
+import { type SyncStatus, syncStatus } from "../store/syncStatus";
 
-function statusLabel(online: boolean, pending: number, failed: number, t: TFunction): string {
-  if (failed > 0) {
-    return t("sync.failed", { count: failed });
-  }
-  if (!online) {
-    return pending > 0 ? t("sync.offlinePending", { count: pending }) : t("sync.offline");
-  }
-  if (pending > 0) {
-    return t("sync.syncing", { count: pending });
-  }
-  return t("sync.online");
+function statusLabel(status: SyncStatus, t: TFunction): string {
+  return t(status.key, { count: status.count });
 }
 
 function hasSeq(op: OutboxOp): op is OutboxOp & { seq: number } {
@@ -33,9 +25,41 @@ export function OfflineStatus() {
   const { t } = useTranslation();
   const online = useOutbox((state) => state.online);
   const ops = useOutbox((state) => state.ops);
+  const syncing = useOutbox((state) => state.syncing);
+  const nextRetryAt = useOutbox((state) => state.nextRetryAt);
+  const lastError = useOutbox((state) => state.lastError);
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const pending = ops.filter((op) => !op.dead);
   const failed = ops.filter((op) => op.dead);
+
+  // Tick while the dialog is open so the retry countdown stays current.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [open]);
+
+  const status = syncStatus({
+    online,
+    pending: pending.length,
+    failed: failed.length,
+    syncing,
+    nextRetryAt,
+    now,
+  });
+  // The pending section counts down independently of the failed operations.
+  const pendingStatus = syncStatus({
+    online,
+    pending: pending.length,
+    failed: 0,
+    syncing,
+    nextRetryAt,
+    now,
+  });
 
   return (
     <>
@@ -49,9 +73,7 @@ export function OfflineStatus() {
           className={online ? "status-dot status-dot--online" : "status-dot status-dot--offline"}
           aria-hidden="true"
         />
-        <span className="sidebar__label">
-          {statusLabel(online, pending.length, failed.length, t)}
-        </span>
+        <span className="sidebar__label">{statusLabel(status, t)}</span>
       </button>
 
       <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -65,6 +87,10 @@ export function OfflineStatus() {
 
             {ops.length === 0 && <p className="sync-dialog__empty">{t("sync.everything")}</p>}
 
+            {pending.length > 0 && lastError && (
+              <p className="sync-dialog__error">{t("sync.lastError", { message: lastError })}</p>
+            )}
+
             {failed.length > 0 && (
               <section className="sync-dialog__section">
                 <h3 className="sync-dialog__heading">{t("sync.needsAttention")}</h3>
@@ -73,7 +99,7 @@ export function OfflineStatus() {
                     <li key={op.seq} className="sync-dialog__item">
                       <div className="sync-dialog__text">
                         <span>{describeOp(op, t)}</span>
-                        <span className="sync-dialog__error">{t("sync.opFailed")}</span>
+                        <span className="sync-dialog__error">{op.error ?? t("sync.opFailed")}</span>
                       </div>
                       <div className="sync-dialog__actions">
                         <button
@@ -108,9 +134,21 @@ export function OfflineStatus() {
                   ))}
                 </ul>
                 {online && (
-                  <button type="button" className="button" onClick={() => void flushOutbox()}>
-                    {t("sync.now")}
-                  </button>
+                  <>
+                    {pendingStatus.key === "sync.retrying" &&
+                      pendingStatus.retryInSec !== undefined && (
+                        <p className="sync-dialog__hint">
+                          {t("sync.nextRetry", { seconds: pendingStatus.retryInSec })}
+                        </p>
+                      )}
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => void flushOutbox({ force: true })}
+                    >
+                      {t("sync.now")}
+                    </button>
+                  </>
                 )}
               </section>
             )}

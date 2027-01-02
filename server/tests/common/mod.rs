@@ -81,6 +81,7 @@ pub fn state(dir: &TempDir) -> AppState {
         bind: "127.0.0.1:0".parse().expect("addr"),
         web_dir: PathBuf::from("missing"),
         max_upload_mb: 16,
+        canonical_origin: None,
     };
     config.data_dir = dir.path().to_path_buf();
     AppState::new(config).expect("state")

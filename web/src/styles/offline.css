@@ -88,6 +88,12 @@
   overflow-wrap: anywhere;
 }
 
+.sync-dialog__hint {
+  margin-top: 10px;
+  color: var(--label-2);
+  font-size: 12px;
+}
+
 .sync-dialog__actions {
   display: flex;
   flex: none;
