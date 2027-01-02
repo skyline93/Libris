@@ -25,6 +25,7 @@ pub mod scope;
 pub mod snapshot;
 pub mod sqlite;
 pub mod vectors;
+pub(crate) mod walk;
 
 pub use catalog::Catalog;
 pub use graph::{Graph, GraphQuery, Subgraph};

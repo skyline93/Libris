@@ -1,6 +1,6 @@
 //! The graph engine on adjacency lists.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::RwLock;
 
@@ -11,6 +11,7 @@ use crate::store::model::{
     BookId, Edge, EntityCard, EntityId, EntityRef, GraphBatch, Mention, Predicate,
 };
 use crate::store::scope::Scope;
+use crate::store::walk;
 
 /// One book's graph snapshot, held in memory and stored as JSON.
 pub struct MemoryGraph {
@@ -40,15 +41,7 @@ impl MemoryGraph {
             .iter()
             .filter(|edge| scope.sees(&self.book, edge.section_index))
             .collect::<Vec<_>>();
-        edges.sort_by_key(|edge| {
-            (
-                edge.section_index,
-                edge.passage_id.as_str(),
-                edge.from.as_str(),
-                edge.to.as_str(),
-                edge.predicate.as_str(),
-            )
-        });
+        walk::sort_edges(&mut edges);
         edges
     }
 
@@ -232,27 +225,19 @@ impl Graph for MemoryGraph {
                 })
                 .cloned()
                 .collect(),
-            GraphQuery::PathBetween { from, to, max_hops } => path(&edges, from, to, *max_hops),
+            GraphQuery::PathBetween { from, to, max_hops } => {
+                walk::shortest_path(from, to, *max_hops, |id| Ok(walk::touching(&edges, id)))?
+                    .into_iter()
+                    .cloned()
+                    .collect()
+            }
         })
     }
 
     fn subgraph(&self, root: &EntityId, depth: u8, scope: &Scope) -> Result<Subgraph> {
         let data = self.data.read().expect("graph lock");
         let edges = self.edges(&data, scope);
-        let mut reached = BTreeSet::from([root.clone()]);
-        let mut frontier = reached.clone();
-        for _ in 0..depth {
-            let next = frontier
-                .iter()
-                .flat_map(|id| Self::adjacent(&edges, id, None))
-                .filter(|id| !reached.contains(id))
-                .collect::<BTreeSet<_>>();
-            reached.extend(next.iter().cloned());
-            frontier = next;
-            if frontier.is_empty() {
-                break;
-            }
-        }
+        let reached = walk::reachable(root, depth, |id| Ok(walk::touching(&edges, id)))?;
         Ok(Subgraph {
             root: root.clone(),
             entities: data
@@ -274,50 +259,4 @@ impl Graph for MemoryGraph {
         let data = self.data.read().expect("graph lock");
         Ok((data.entities.len(), data.edges.len()))
     }
-}
-
-/// The edges of one shortest path between two entities, undirected.
-fn path(edges: &[&Edge], from: &str, to: &str, max_hops: u8) -> Vec<Edge> {
-    if from == to || max_hops == 0 {
-        return Vec::new();
-    }
-    let mut previous: HashMap<String, (&Edge, String)> = HashMap::new();
-    let mut seen = HashSet::from([from.to_owned()]);
-    let mut queue = VecDeque::from([(from.to_owned(), 0_u8)]);
-    while let Some((current, hops)) = queue.pop_front() {
-        if hops >= max_hops {
-            continue;
-        }
-        let mut next = edges
-            .iter()
-            .filter_map(|edge| {
-                if edge.from == current {
-                    Some((edge, edge.to.as_str()))
-                } else if edge.to == current {
-                    Some((edge, edge.from.as_str()))
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
-        next.sort_by_key(|(_, other)| *other);
-        for (edge, other) in next {
-            if !seen.insert(other.to_owned()) {
-                continue;
-            }
-            previous.insert(other.to_owned(), (edge, current.clone()));
-            if other == to {
-                let mut walked = Vec::new();
-                let mut node = to.to_owned();
-                while let Some((edge, before)) = previous.get(&node) {
-                    walked.push((*edge).clone());
-                    node = before.clone();
-                }
-                walked.reverse();
-                return walked;
-            }
-            queue.push_back((other.to_owned(), hops + 1));
-        }
-    }
-    Vec::new()
 }
