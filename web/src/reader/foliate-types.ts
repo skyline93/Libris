@@ -11,6 +11,13 @@ export interface FoliateBook {
   pageList?: FoliateTocItem[];
   metadata?: { title?: string | Record<string, string> };
   dir?: string;
+  /** Present after a parse that was asked to record one. */
+  snapshot?: string;
+}
+
+export interface FoliateOpenOptions {
+  snapshot?: string | null;
+  takeSnapshot?: boolean;
 }
 
 export interface FoliateOverlayer {
@@ -63,7 +70,7 @@ export interface FoliateView extends HTMLElement {
   book?: FoliateBook;
   renderer?: FoliateRenderer;
   lastLocation?: RelocateDetail;
-  open(book: Blob): Promise<void>;
+  open(book: Blob, options?: FoliateOpenOptions): Promise<void>;
   close?: () => void;
   goTo(target: string | number): Promise<void>;
   goToFraction(fraction: number): Promise<void>;

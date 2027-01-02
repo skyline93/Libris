@@ -279,6 +279,7 @@ export function ReaderPage() {
         {ready && file.data && (
           <ReaderView
             controller={controller}
+            bookId={id}
             blob={file.data}
             initialTarget={initialTarget ?? null}
             settings={settings}

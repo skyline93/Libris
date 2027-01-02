@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
 import { useBooks } from "../api/queries";
 import { pruneBookFiles } from "../store/bookFiles";
+import { pruneBookSnapshots } from "../store/bookSnapshots";
 import { reconcilePins } from "../store/pins";
 import { Sidebar } from "./Sidebar";
 import { Toast } from "./Toast";
@@ -24,6 +25,7 @@ export function Shell() {
       const ids = allBooks.data.map((book) => book.id);
       void reconcilePins(ids);
       void pruneBookFiles(ids);
+      void pruneBookSnapshots(ids);
     }
   }, [allBooks.data]);
 

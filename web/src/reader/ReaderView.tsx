@@ -5,6 +5,7 @@ import type { ReaderSettings } from "./settings";
 
 interface ReaderViewProps {
   controller: ReaderController;
+  bookId: string;
   blob: File;
   /** Where to open: a CFI, a section href, or null for the start of the book. */
   initialTarget: string | null;
@@ -19,6 +20,7 @@ interface ReaderViewProps {
  */
 export function ReaderView({
   controller,
+  bookId,
   blob,
   initialTarget,
   settings,
@@ -45,8 +47,8 @@ export function ReaderView({
   }, [controller, annotations]);
 
   useEffect(() => {
-    void controller.open(blob, initialTarget, matchText);
-  }, [controller, blob, initialTarget, matchText]);
+    void controller.open(bookId, blob, initialTarget, matchText);
+  }, [controller, bookId, blob, initialTarget, matchText]);
 
   return <div className="reader__stage" ref={host} />;
 }
