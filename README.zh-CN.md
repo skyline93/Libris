@@ -51,6 +51,7 @@ cargo run --release
 | `LIBRIS_DATA_DIR` | `./data` | 数据库、书籍与封面的存放目录 |
 | `LIBRIS_BIND` | `127.0.0.1:8080` | 服务端监听地址 |
 | `LIBRIS_WEB_DIR` | `./web/dist` | 构建后的 Web 客户端目录 |
+| `LIBRIS_CANONICAL_ORIGIN` | 未设置 | 浏览器必须使用的 origin；其他域名的页面导航会跳转到它 |
 | `RUST_LOG` | `info` | 日志过滤级别 |
 
 前端开发时运行 `pnpm --dir web dev`，Vite 会把 `/api` 代理到 8080 端口的服务端。
