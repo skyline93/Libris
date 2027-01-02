@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { openReader, readerLocation, seedReader, selectVisibleText } from "./reader-fixture";
+import {
+  openReader,
+  readerLocation,
+  seedReader,
+  selectVisibleText,
+  settleReaderLayout,
+} from "./reader-fixture";
 
 test("language switch translates the app and persists", async ({ page }) => {
   await page.goto("/settings");
@@ -27,6 +33,7 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
   await page.goto("/library");
   const book = await seedReader(page.request);
   await openReader(page, book.id);
+  await settleReaderLayout(page);
 
   // selectionchange alone (touch handles / keyboard selection) must open the popover.
   const picked = await page.evaluate(() => {
@@ -102,6 +109,7 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
     (annotation: { kind: string }) => annotation.kind === "highlight",
   );
   expect(highlight).toBeDefined();
+  await settleReaderLayout(page);
 
   const point = await page.evaluate(() => {
     const view = document.querySelector("foliate-view");
