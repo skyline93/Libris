@@ -54,6 +54,9 @@ The server serves `web/dist` at `/` and the JSON API under `/api`.
   place. Prefer an established crate or package over a home-grown module.
 - Dependencies must be permissively licensed (MIT, Apache-2.0, BSD, ISC, Zlib).
   No GPL, AGPL, LGPL or MPL dependencies.
+- Schema migrations carry stable string ids in `server/src/db/migrate.rs`:
+  `main` uses `m001`–`m099`, long-lived branches reserve `m100`–`m199`. A
+  merged migration is never renumbered, and the registry stays sorted.
 - The client owns rendering and interaction; the server is the source of truth
   for books, metadata, annotations and progress.
 - Never add telemetry or calls to third-party services.
