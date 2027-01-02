@@ -33,11 +33,11 @@ describe("applyLayout", () => {
 
   it("does not write or render when the layout inputs are unchanged", () => {
     const { view, renderer, attributes } = fakeView();
-    applyLayout(view, DEFAULT_SETTINGS);
+    expect(applyLayout(view, DEFAULT_SETTINGS)).toBe(true);
     const writes = [...attributes.entries()];
     renderer.render.mockClear();
 
-    applyLayout(view, { ...DEFAULT_SETTINGS });
+    expect(applyLayout(view, { ...DEFAULT_SETTINGS })).toBe(false);
 
     expect([...attributes.entries()]).toEqual(writes);
     expect(renderer.render).not.toHaveBeenCalled();
@@ -48,16 +48,17 @@ describe("applyLayout", () => {
     applyLayout(view, DEFAULT_SETTINGS);
     renderer.render.mockClear();
 
-    applyLayout(view, { ...DEFAULT_SETTINGS, columns: 1 });
+    expect(applyLayout(view, { ...DEFAULT_SETTINGS, columns: 1 })).toBe(true);
 
     expect(renderer.render).toHaveBeenCalledTimes(1);
   });
 
-  it("waits for a live document before touching layout", () => {
+  it("applies the layout before a document exists", () => {
     const { view, renderer, attributes } = fakeView(null);
 
-    expect(applyLayout(view, DEFAULT_SETTINGS)).toBe(false);
-    expect(attributes.size).toBe(0);
+    expect(applyLayout(view, DEFAULT_SETTINGS)).toBe(true);
+    expect(attributes.get("max-inline-size")).not.toBeUndefined();
+    expect(attributes.get("max-column-count")).not.toBeUndefined();
     expect(renderer.render).not.toHaveBeenCalled();
   });
 });
