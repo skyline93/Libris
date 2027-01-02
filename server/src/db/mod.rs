@@ -1,6 +1,8 @@
 //! SQLite access: a small connection pool and schema migrations.
 
+pub mod change_log;
 pub mod migrate;
+pub mod write;
 
 use std::path::Path;
 

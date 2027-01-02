@@ -144,6 +144,21 @@ pub fn upsert(conn: &Connection, book_id: &str, mut update: ProgressUpdate) -> R
     }))
 }
 
+/// Reading status currently stored for a live book.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub fn book_status(conn: &Connection, book_id: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT status FROM books WHERE id = ?1 AND deleted_at IS NULL",
+            [book_id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 fn update_book_status(conn: &Connection, book_id: &str, fraction: f64) -> Result<()> {
     let status = if fraction >= 0.995 {
         "finished"

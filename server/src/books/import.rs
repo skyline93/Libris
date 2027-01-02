@@ -10,6 +10,8 @@ use tokio::io::AsyncWriteExt;
 use crate::books::epub_text::SectionText;
 use crate::books::{book_path, cover_path, epub_meta, epub_text, indexer, repo};
 use crate::config::Config;
+use crate::db::change_log::{Change, Op};
+use crate::db::write;
 use crate::error::{AppError, Result};
 
 use crate::state::AppState;
@@ -88,14 +90,13 @@ pub async fn import(
     };
 
     // The book row and its search index land together or not at all.
-    let stored = (|| {
-        let tx = conn.unchecked_transaction()?;
-        let book = repo::insert(&tx, &new_book)?;
-        indexer::index_book(&tx, &book.id, &sections)?;
-        repo::mark_indexed(&tx, &book.id)?;
-        tx.commit()?;
-        Ok(book)
-    })();
+    let stored = write::write(&conn, |tx| {
+        let book = repo::insert(tx, &new_book)?;
+        indexer::index_book(tx, &book.id, &sections)?;
+        repo::mark_indexed(tx, &book.id)?;
+        let change = Change::new("book", &book.id, Op::Create, book.updated_at);
+        Ok((book, vec![change]))
+    });
 
     match stored {
         Ok(book) => {
