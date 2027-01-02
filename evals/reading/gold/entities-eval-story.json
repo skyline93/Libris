@@ -1,0 +1,27 @@
+[
+  {
+    "canonical": "mira",
+    "names": ["Mira Voss", "Captain Voss", "Mira"],
+    "aliases": ["Captain Voss"]
+  },
+  {
+    "canonical": "tam",
+    "names": ["Old Tam", "Tam"],
+    "aliases": ["Tam"]
+  },
+  {
+    "canonical": "anselm",
+    "names": ["Anselm Reid", "Reid", "the harbour master"],
+    "aliases": ["Reid", "the harbour master"]
+  },
+  {
+    "canonical": "light",
+    "names": ["Corrow Point", "the Corrow light", "the light"],
+    "aliases": ["the Corrow light", "the light"]
+  },
+  {
+    "canonical": "marigold",
+    "names": ["Marigold", "the brigantine Marigold"],
+    "aliases": ["the brigantine Marigold"]
+  }
+]
