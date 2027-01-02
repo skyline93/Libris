@@ -1,7 +1,10 @@
 //! Passage retrieval inside a reading scope.
 //!
-//! Stage 2 uses the passage FTS index. Vector search and fusion land next; the
-//! signature already takes a [`Scope`], so callers do not change when they do.
+//! Questions are not keyword queries: "who kept the light at Corrow Point"
+//! must not require every word, because "who" never appears in the book. The
+//! keyword path therefore drops function words and matches any remaining
+//! term, ranked by bm25; the vector path carries meaning. Both take a
+//! [`Scope`], so the position filter cannot be forgotten.
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
@@ -20,9 +23,105 @@ pub struct Hit {
     pub score: f64,
 }
 
-/// Search the passage index for a query within a scope.
+/// Words that carry no retrieval signal in a question.
+const STOPWORDS: &[&str] = &[
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "by",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "had",
+    "has",
+    "have",
+    "he",
+    "her",
+    "his",
+    "how",
+    "in",
+    "is",
+    "it",
+    "its",
+    "of",
+    "on",
+    "or",
+    "she",
+    "that",
+    "the",
+    "their",
+    "them",
+    "there",
+    "this",
+    "to",
+    "was",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "whom",
+    "why",
+    "will",
+    "with",
+    "的",
+    "了",
+    "是",
+    "在",
+    "和",
+    "与",
+    "也",
+    "都",
+    "就",
+    "被",
+    "把",
+    "给",
+    "对",
+    "从",
+    "到",
+    "上",
+    "下",
+    "里",
+    "中",
+    "这",
+    "那",
+    "有",
+    "没",
+    "吗",
+    "呢",
+    "吧",
+    "啊",
+    "什么",
+    "谁",
+    "何时",
+    "哪里",
+    "为什么",
+    "怎么",
+    "怎样",
+];
+
+/// The content words of a question.
+///
+/// Returns an empty list when nothing but function words was asked, so the
+/// keyword path stays silent instead of matching half the book.
+#[must_use]
+pub fn question_terms(question: &str) -> Vec<String> {
+    search::query_terms(question)
+        .into_iter()
+        .filter(|term| !STOPWORDS.contains(&term.as_str()))
+        .collect()
+}
+
+/// Search the passage index for a question within a scope.
 pub fn search_fts(conn: &Connection, query: &str, scope: &Scope, limit: usize) -> Result<Vec<Hit>> {
-    let terms = search::query_terms(query);
+    let terms = question_terms(query);
     if terms.is_empty() || scope.books().is_empty() || limit == 0 {
         return Ok(Vec::new());
     }
@@ -30,7 +129,7 @@ pub fn search_fts(conn: &Connection, query: &str, scope: &Scope, limit: usize) -
         .iter()
         .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
         .collect::<Vec<_>>()
-        .join(" AND ");
+        .join(" OR ");
 
     let mut values = vec![Value::Text(expression)];
     let mut predicates = Vec::new();
@@ -73,4 +172,24 @@ pub fn search_fts(conn: &Connection, query: &str, scope: &Scope, limit: usize) -
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drops_function_words_and_keeps_content_words() {
+        assert_eq!(
+            question_terms("Who kept the light at Corrow Point?"),
+            vec!["kept", "light", "corrow", "point"]
+        );
+        assert_eq!(question_terms("这是谁的故事？"), vec!["故事"]);
+    }
+
+    #[test]
+    fn a_question_of_only_function_words_has_no_terms() {
+        assert_eq!(question_terms("Who is it?"), Vec::<String>::new());
+        assert_eq!(question_terms("——"), Vec::<String>::new());
+    }
 }

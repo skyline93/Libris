@@ -110,6 +110,13 @@ jobs:
       # No model and no network: the component evaluations are deterministic.
       - name: Component evaluations
         run: cargo run --manifest-path evals/Cargo.toml -- components --out ci
+      - name: Build server
+        run: cargo build --bin libris-server
+      # Replays recorded exchanges: no model, no network, exact prompts only.
+      - name: End-to-end replay (dev)
+        run: cargo run --manifest-path evals/Cargo.toml -- run --set dev --cassettes evals/reading/cassettes/eval-story-dev.json --out ci-dev
+      - name: End-to-end replay (spoiler)
+        run: cargo run --manifest-path evals/Cargo.toml -- run --set spoiler --cassettes evals/reading/cassettes/eval-story-spoiler.json --out ci-spoiler
       - uses: actions/upload-artifact@v4
         if: always()
         with:

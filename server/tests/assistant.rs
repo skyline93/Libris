@@ -219,3 +219,25 @@ async fn vectors_are_scoped_and_fused_with_keywords() {
     assert_eq!(fused[0].keyword_rank, Some(1));
     assert_eq!(fused[0].vector_rank, Some(1));
 }
+
+#[tokio::test]
+async fn a_natural_question_retrieves_its_evidence() {
+    let dir = TempDir::new().expect("tempdir");
+    let state = state(&dir);
+    let book = imported(&state).await;
+    let conn = state.db.conn().expect("conn");
+    let scope = Scope::single(book.clone(), Some(0));
+
+    // "What" and "like" are not in the book; matching every word would find
+    // nothing, so the question is reduced to its content words.
+    let hits =
+        retrieval::search_fts(&conn, "What was the night like?", &scope, 10).expect("search");
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].passage.text.contains("stormy night"));
+
+    assert!(
+        retrieval::search_fts(&conn, "Who is it?", &scope, 10)
+            .expect("search")
+            .is_empty()
+    );
+}

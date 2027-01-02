@@ -2,14 +2,24 @@
 
 use std::process::ExitCode;
 
-use libris_eval::{components, fixture, report, sets, stats};
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use libris_eval::run::{self, Record, Source};
+use libris_eval::{components, fixture, packet, report, scripted, server, sets, stats};
 
 const USAGE: &str = "usage:
   libris-eval check-sets                 validate the question sets against their books
   libris-eval components [--out LABEL]   run the deterministic component evaluations
   libris-eval snapshot-tools             rewrite reading/gold/tools.json from the registry
   libris-eval manifest                   print the provenance of the committed sets
-  libris-eval stats                      print reference values of the sign test and kappa";
+  libris-eval stats                      print reference values of the sign test and kappa
+  libris-eval scripted [--port N]        serve the deterministic stand-in used to record a cassette
+  libris-eval run --set NAME (--cassettes FILE | --record FILE --upstream URL | --upstream URL)
+                                         [--out LABEL] [--limit N]
+                                         ask every question through `libris ask` and grade the answers
+  libris-eval compare A.jsonl B.jsonl    sign test on key facts between two runs
+  libris-eval kappa A.jsonl B.jsonl      Cohen's kappa between two ratings files";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -23,6 +33,10 @@ async fn main() -> ExitCode {
             print_stats();
             Ok(())
         }
+        Some("scripted") => serve_scripted(&args[1..]).await,
+        Some("run") => run_set(&args[1..]).await,
+        Some("compare") => compare(&args[1..]),
+        Some("kappa") => kappa(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match result {
@@ -164,4 +178,115 @@ fn print_stats() {
     .map(String::from);
     let kappa = stats::cohen_kappa(&labels, &a, &b);
     println!("Cohen's kappa, 10 items with 8 agreements: {kappa:.4}");
+}
+
+async fn serve_scripted(args: &[String]) -> Result<(), String> {
+    let port = match args {
+        [] => server::free_port(),
+        [flag, value] if flag == "--port" => value.parse().map_err(|_| "bad port".to_owned())?,
+        _ => return Err(USAGE.to_owned()),
+    };
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .map_err(|error| error.to_string())?;
+    let actual = listener
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
+    println!("scripted endpoint on http://127.0.0.1:{actual}/v1");
+    axum::serve(listener, scripted::router(std::sync::Arc::default()))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+async fn run_set(args: &[String]) -> Result<(), String> {
+    let mut set = None;
+    let mut label = None;
+    let mut limit = None;
+    let mut cassettes = None;
+    let mut record = None;
+    let mut upstream = None;
+    let mut index = 0;
+    while index < args.len() {
+        let value = args.get(index + 1).ok_or_else(|| USAGE.to_owned())?;
+        match args[index].as_str() {
+            "--set" => set = Some(value.clone()),
+            "--out" => label = Some(value.clone()),
+            "--limit" => limit = Some(value.parse().map_err(|_| "bad limit".to_owned())?),
+            "--cassettes" => cassettes = Some(PathBuf::from(value)),
+            "--record" => record = Some(PathBuf::from(value)),
+            "--upstream" => upstream = Some(value.clone()),
+            _ => return Err(USAGE.to_owned()),
+        }
+        index += 2;
+    }
+    let source = match (cassettes, record, upstream) {
+        (Some(path), None, None) => Source::Replay(path),
+        (None, Some(path), Some(upstream)) => Source::Record { upstream, path },
+        (None, None, Some(upstream)) => Source::Live(upstream),
+        _ => return Err(USAGE.to_owned()),
+    };
+    let options = run::Options {
+        set: set.ok_or_else(|| USAGE.to_owned())?,
+        label: label.unwrap_or_else(|| "latest".to_owned()),
+        limit,
+        source,
+    };
+    run::run(&options).await
+}
+
+fn read_records(path: &str) -> Result<Vec<Record>, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| serde_json::from_str(line).map_err(|error| format!("{path}: {error}")))
+        .collect()
+}
+
+fn compare(args: &[String]) -> Result<(), String> {
+    let [left, right] = args else {
+        return Err(USAGE.to_owned());
+    };
+    let key_facts = |path: &str| -> Result<HashMap<String, u32>, String> {
+        Ok(read_records(path)?
+            .into_iter()
+            .filter_map(|record| {
+                record
+                    .grade
+                    .map(|grade| (record.id, u32::try_from(grade.key_facts_hit).unwrap_or(0)))
+            })
+            .collect())
+    };
+    let a = key_facts(left)?;
+    let b = key_facts(right)?;
+    let (mut a_wins, mut b_wins, mut ties) = (0_u32, 0_u32, 0_u32);
+    for (id, left_hits) in &a {
+        let Some(right_hits) = b.get(id) else {
+            continue;
+        };
+        match left_hits.cmp(right_hits) {
+            std::cmp::Ordering::Greater => a_wins += 1,
+            std::cmp::Ordering::Less => b_wins += 1,
+            std::cmp::Ordering::Equal => ties += 1,
+        }
+    }
+    let p = stats::sign_test(a_wins, b_wins);
+    println!("A wins {a_wins}, B wins {b_wins}, ties {ties}; sign test p = {p:.4}");
+    Ok(())
+}
+
+fn kappa(args: &[String]) -> Result<(), String> {
+    let [left, right] = args else {
+        return Err(USAGE.to_owned());
+    };
+    let read = |path: &str| -> Result<Vec<packet::Rating>, String> {
+        let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+        text.lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| serde_json::from_str(line).map_err(|error| format!("{path}: {error}")))
+            .collect()
+    };
+    let (value, n) = packet::agreement(&read(left)?, &read(right)?);
+    println!("Cohen's kappa over {n} items: {value:.4}");
+    Ok(())
 }
