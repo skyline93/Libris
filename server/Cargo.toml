@@ -35,11 +35,14 @@ quick-xml = "0.42"
 # Native knowledge-layer engines. Optional: a build without them uses the
 # memory engines, which need no C++ toolchain and no large dependency tree.
 lbug = { version = "0.24.1", optional = true }
+lancedb = { version = "0.42.1", optional = true }
 
 [features]
 default = []
 # Graph snapshots in Ladybug instead of adjacency lists in JSON.
 backend-lbug = ["dep:lbug"]
+# Vector snapshots in LanceDB instead of a JSON file scanned in full.
+backend-lance = ["dep:lancedb"]
 
 [lints]
 workspace = true

@@ -567,6 +567,28 @@ fn the_ladybug_engine_satisfies_the_contract() {
     assert_eq!(second.counts().expect("counts"), (5, 7));
 }
 
+#[cfg(feature = "backend-lance")]
+#[test]
+fn the_lancedb_engine_satisfies_the_contract() {
+    use libris_server::store::lance::LanceVectors;
+
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let path = dir.path().join("vectors.lance");
+    let vectors = LanceVectors::open(BOOK.to_owned(), &path).expect("open");
+    vectors_contract(&vectors);
+
+    // The snapshot survives a reopen, and a second handle shares it.
+    vectors.write("model-a", &rows()).expect("write");
+    let reopened = LanceVectors::open(BOOK.to_owned(), &path).expect("reopen");
+    assert_eq!(reopened.model().expect("model"), "model-a");
+    assert_eq!(reopened.counts().expect("counts"), (3, 2));
+    let hits = reopened
+        .search(&[1.0, 0.0, 0.0], VectorKind::Passage, &scope(2), 10)
+        .expect("search");
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[0].entity_ids, vec!["mira", "tam"]);
+}
+
 #[test]
 fn a_graph_query_is_a_template_with_slots() {
     let query: GraphQuery =

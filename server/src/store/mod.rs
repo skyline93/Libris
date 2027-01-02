@@ -23,6 +23,8 @@
 pub mod catalog;
 pub(crate) mod engine;
 pub mod graph;
+#[cfg(feature = "backend-lance")]
+pub mod lance;
 #[cfg(feature = "backend-lbug")]
 pub mod lbug;
 pub mod memory;
