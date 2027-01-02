@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::error::Result;
-use crate::search;
+use crate::search::{self, floor_boundary};
 
 /// Version of the paragraph splitting and passage layout.
 ///
@@ -16,8 +16,11 @@ use crate::search;
 /// whenever extraction, splitting or passage ids change.
 pub const TEXT_VERSION: i64 = 1;
 
-/// Largest passage, unless a single paragraph is longer than this.
-const MAX_CHARS: usize = 1500;
+/// Largest passage in bytes, unless a single paragraph is longer than this.
+///
+/// The limit is in bytes, not characters: a passage of Chinese text holds
+/// about a third of the characters an English one of the same size does.
+const MAX_BYTES: usize = 1500;
 
 /// One passage ready to be stored.
 #[derive(Debug, Clone)]
@@ -63,7 +66,7 @@ pub struct Passage {
 
 /// Cut one section into passages.
 ///
-/// Paragraph boundaries are preserved; a paragraph longer than [`MAX_CHARS`]
+/// Paragraph boundaries are preserved; a paragraph longer than [`MAX_BYTES`]
 /// is split at sentence or word boundaries.
 #[must_use]
 pub fn split(section_index: usize, href: &str, title: &str, text: &str) -> Vec<Draft> {
@@ -76,7 +79,7 @@ pub fn split(section_index: usize, href: &str, title: &str, text: &str) -> Vec<D
     let mut current: Option<(usize, usize)> = None;
 
     for (start, end) in blocks(text) {
-        if end - start > MAX_CHARS {
+        if end - start > MAX_BYTES {
             if let Some((begin, finish)) = current.take() {
                 push_draft(&mut drafts, &meta, text, begin, finish);
             }
@@ -86,7 +89,7 @@ pub fn split(section_index: usize, href: &str, title: &str, text: &str) -> Vec<D
             continue;
         }
         match current {
-            Some((begin, _)) if end - begin <= MAX_CHARS => current = Some((begin, end)),
+            Some((begin, _)) if end - begin <= MAX_BYTES => current = Some((begin, end)),
             _ => {
                 if let Some((begin, finish)) = current.take() {
                     push_draft(&mut drafts, &meta, text, begin, finish);
@@ -127,8 +130,10 @@ fn blocks(text: &str) -> Vec<(usize, usize)> {
 fn cut_long(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut cursor = start;
-    while end - cursor > MAX_CHARS {
-        let limit = cursor + MAX_CHARS;
+    while end - cursor > MAX_BYTES {
+        // `cursor` is a char boundary, `cursor + MAX_BYTES` need not be: in
+        // multibyte text it regularly lands inside a character.
+        let limit = floor_boundary(text, cursor + MAX_BYTES);
         let window = &text[cursor..limit];
         let cut = sentence_end(window)
             .or_else(|| window.rfind(char::is_whitespace))
@@ -152,6 +157,7 @@ fn sentence_end(window: &str) -> Option<usize> {
 }
 
 fn push_range(out: &mut Vec<(usize, usize)>, text: &str, start: usize, end: usize) {
+    debug_assert!(text.is_char_boundary(start) && text.is_char_boundary(end));
     let piece = &text[start..end];
     let lead = piece.len() - piece.trim_start().len();
     let begin = start + lead;
@@ -287,7 +293,7 @@ mod tests {
         let drafts = split(0, "ch.xhtml", "Chapter", &text);
         assert!(drafts.len() > 1);
         for draft in &drafts {
-            assert!(draft.text.len() <= MAX_CHARS);
+            assert!(draft.text.len() <= MAX_BYTES);
             assert!(!draft.text.starts_with(' '));
             assert!(!draft.text.ends_with(' '));
             let start = usize::try_from(draft.char_start).expect("offset");
@@ -309,7 +315,7 @@ mod tests {
         let drafts = split(0, "ch.xhtml", "Chapter", &text);
         assert!(drafts.len() > 1);
         for draft in &drafts {
-            assert!(draft.text.len() <= MAX_CHARS);
+            assert!(draft.text.len() <= MAX_BYTES);
             let start = usize::try_from(draft.char_start).expect("offset");
             let end = usize::try_from(draft.char_end).expect("offset");
             assert_eq!(&text[start..end], draft.text);
@@ -335,5 +341,88 @@ mod tests {
             id("book", drafts[0].section_index, drafts[0].seq),
             "book:2:0"
         );
+    }
+
+    #[test]
+    fn splits_a_long_paragraph_of_multibyte_text() {
+        // 1499 ASCII bytes put the 1500-byte cut inside the first CJK character.
+        let text = format!("{}{}", "a".repeat(1499), "绪".repeat(400));
+        let drafts = split(0, "ch.xhtml", "Chapter", &text);
+        assert!(drafts.len() > 1);
+        assert_drafts_match_text(&text, &drafts);
+    }
+
+    #[test]
+    fn cuts_a_long_chinese_paragraph_at_sentence_ends() {
+        let text = "这是第一句话。".repeat(400);
+        let drafts = split(0, "ch.xhtml", "Chapter", &text);
+        assert!(drafts.len() > 1);
+        for draft in &drafts {
+            assert!(draft.text.ends_with('。'));
+        }
+        assert_drafts_match_text(&text, &drafts);
+    }
+
+    #[test]
+    fn keeps_every_byte_of_arbitrary_multibyte_text() {
+        // Byte offsets drift against multibyte characters in ways no fixed
+        // example covers, so sweep alignments with a deterministic generator.
+        // The second alphabet has no sentence end or whitespace, which forces
+        // the cut onto the byte limit every time.
+        let alphabets: [&[&str]; 2] = [
+            &["a", " ", "绪", "。", "😀", "é", "\n\n", "word ", "…"],
+            &["a", "绪", "😀", "é"],
+        ];
+        for pieces in alphabets {
+            for seed in 0..400_u64 {
+                let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(1));
+                let target = rng.below(6_000);
+                let mut text = String::new();
+                while text.len() < target {
+                    let index = rng.below(pieces.len());
+                    text.push_str(pieces[index]);
+                }
+                let drafts = split(0, "ch.xhtml", "Chapter", &text);
+                assert_drafts_match_text(&text, &drafts);
+            }
+        }
+    }
+
+    /// The invariants every split keeps, whatever the text.
+    fn assert_drafts_match_text(text: &str, drafts: &[Draft]) {
+        let mut content = String::new();
+        for draft in drafts {
+            let start = usize::try_from(draft.char_start).expect("offset");
+            let end = usize::try_from(draft.char_end).expect("offset");
+            assert!(start < end && end <= text.len(), "range inside the text");
+            assert!(
+                text.is_char_boundary(start) && text.is_char_boundary(end),
+                "range on char boundaries"
+            );
+            assert_eq!(&text[start..end], draft.text);
+            assert!(draft.text.len() <= MAX_BYTES, "passage within the limit");
+            assert_eq!(draft.text.trim(), draft.text, "passage is trimmed");
+            content.extend(draft.text.chars().filter(|ch| !ch.is_whitespace()));
+        }
+        let expected: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
+        assert_eq!(content, expected, "no text is lost or duplicated");
+    }
+
+    /// A tiny deterministic generator: enough to explore byte alignments.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            self.0 >> 33
+        }
+
+        fn below(&mut self, bound: usize) -> usize {
+            let bound = u64::try_from(bound).unwrap_or(u64::MAX).max(1);
+            usize::try_from(self.next() % bound).unwrap_or(0)
+        }
     }
 }

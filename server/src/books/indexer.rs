@@ -49,7 +49,8 @@ pub fn books_needing_rebuild(conn: &Connection) -> Result<Vec<(String, String)>>
 ///
 /// Runs at startup in the background. Each book is committed in a single
 /// transaction, so the previous index stays readable until the new one is
-/// complete; a failure leaves that book on its old version and is logged.
+/// complete; a failure, including a panic while splitting one book's text,
+/// leaves that book on its old version, is logged and does not stop the rest.
 pub async fn backfill(state: AppState) {
     let books = match state
         .db
@@ -82,20 +83,31 @@ pub async fn backfill(state: AppState) {
             }
         };
 
-        let indexed = state.db.conn().and_then(|conn| {
-            let tx = conn.unchecked_transaction()?;
-            index_book(&tx, &id, &sections)?;
-            crate::books::repo::mark_indexed(&tx, &id)?;
-            tx.commit()?;
-            Ok(())
-        });
+        // Indexing a book is blocking work and must not run on a runtime
+        // worker; a panic in it must not end the backfill either.
+        let section_count = sections.len();
+        let indexed = tokio::task::spawn_blocking({
+            let state = state.clone();
+            let id = id.clone();
+            move || {
+                state.db.conn().and_then(|conn| {
+                    let tx = conn.unchecked_transaction()?;
+                    index_book(&tx, &id, &sections)?;
+                    crate::books::repo::mark_indexed(&tx, &id)?;
+                    tx.commit()?;
+                    Ok(())
+                })
+            }
+        })
+        .await;
         match indexed {
-            Ok(()) => tracing::info!(
+            Ok(Ok(())) => tracing::info!(
                 book_id = %id,
-                sections = sections.len(),
+                sections = section_count,
                 "indexed book"
             ),
-            Err(error) => tracing::warn!(book_id = %id, %error, "could not index book"),
+            Ok(Err(error)) => tracing::warn!(book_id = %id, %error, "could not index book"),
+            Err(error) => tracing::warn!(book_id = %id, %error, "indexing task failed"),
         }
     }
 }
