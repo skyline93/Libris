@@ -9,10 +9,10 @@ use std::cmp::Ordering;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 
-use super::Scope;
 use crate::books::passages::{self, Passage};
 use crate::error::Result;
 use crate::state::{AppState, now_ms};
+use crate::store::Scope;
 
 /// Smallest cosine similarity a vector hit must reach.
 ///

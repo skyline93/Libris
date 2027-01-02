@@ -9,9 +9,9 @@ use super::input::{integer, internal, limit, object, required_integer, required_
 use super::{Permission, Tool, ToolContext, ToolError, ToolSpec};
 use crate::assistant::citation::{self, Citation};
 use crate::assistant::retrieval;
-use crate::assistant::scope::Scope;
 use crate::books::{passages, progress, repo};
 use crate::state::now_ms;
+use crate::store::Scope;
 
 const DEFAULT_LIMIT: usize = 20;
 

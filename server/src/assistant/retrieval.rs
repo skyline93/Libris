@@ -9,10 +9,10 @@
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
-use super::Scope;
 use crate::books::passages::{self, Passage};
 use crate::error::Result;
 use crate::search;
+use crate::store::Scope;
 
 /// A passage and how well it matched.
 #[derive(Debug, Clone)]

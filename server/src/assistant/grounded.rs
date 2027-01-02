@@ -11,12 +11,12 @@ use super::answer::{AnswerClaim, AskRequest, GroundedAnswer, RefusalReason};
 use super::claims;
 use super::fusion;
 use super::retrieval;
-use super::scope::Scope;
 use super::selection::{pin, resolve_selection};
 use super::vectors;
 use crate::books::passages;
 use crate::error::{AppError, Result};
 use crate::state::AppState;
+use crate::store::Scope;
 
 const RETRIEVE_LIMIT: usize = 20;
 pub(crate) const CONTEXT_LIMIT: usize = 8;

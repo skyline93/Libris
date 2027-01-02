@@ -13,11 +13,11 @@ use serde::de::DeserializeOwned;
 
 use super::citation::{self, Citation};
 use super::fusion::Fused;
-use super::scope::Scope;
 use crate::books::passages::Passage;
 use crate::error::{AppError, Result};
 use crate::llm::{GenerateRequest, Message, ModelRole};
 use crate::state::AppState;
+use crate::store::Scope;
 
 /// Most claims accepted from one reply.
 const MAX_CLAIMS: usize = 12;

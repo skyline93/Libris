@@ -67,6 +67,10 @@ const MIGRATIONS: &[Migration] = &[
         id: "m101_passage_embeddings",
         sql: m101_passage_embeddings(),
     },
+    Migration {
+        id: "m102_kb_versions",
+        sql: m102_kb_versions(),
+    },
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -160,6 +164,22 @@ const fn m101_passage_embeddings() -> &'static str {
        PRIMARY KEY (passage_id, model)
      );
      CREATE INDEX passage_embeddings_model ON passage_embeddings(model);"
+}
+
+/// Knowledge-base versions (AI migration range 100–199).
+///
+/// `books.kb_version` is the active pointer; a version is only pointed at
+/// after its snapshot directory has been written and sealed.
+const fn m102_kb_versions() -> &'static str {
+    "ALTER TABLE books ADD COLUMN kb_version INTEGER NOT NULL DEFAULT 0;
+     CREATE TABLE kb_versions (
+       book_id    TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+       version    INTEGER NOT NULL,
+       manifest   TEXT NOT NULL DEFAULT '{}',
+       created_at INTEGER NOT NULL,
+       state      TEXT NOT NULL,
+       PRIMARY KEY (book_id, version)
+     );"
 }
 
 /// Append-only record of user-visible writes.
