@@ -441,6 +441,10 @@ export class Paginator extends HTMLElement {
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
     #justAnchored = false
     #locked = false // while true, prevent any further navigation
+    #book
+    #onBookData
+    #preloaded = new Set()
+    #preloadTimer = null
     #styles
     #styleMap = new WeakMap()
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
@@ -646,7 +650,11 @@ export class Paginator extends HTMLElement {
     open(book) {
         this.bookDir = book.dir
         this.sections = book.sections
-        book.transformTarget?.addEventListener('data', ({ detail }) => {
+        // A book outlives the view that shows it (see ReaderController's
+        // in-process reuse), so the previous listener must go with the view.
+        this.#book?.transformTarget?.removeEventListener('data', this.#onBookData)
+        this.#book = book
+        this.#onBookData = ({ detail }) => {
             if (detail.type !== 'text/css') return
             const w = innerWidth
             const h = innerHeight
@@ -661,7 +669,32 @@ export class Paginator extends HTMLElement {
                     `-webkit-column-break-${x}:`)
                 .replace(/break-(after|before|inside)\s*:\s*(avoid-)?page/gi, (_, x, y) =>
                     `break-${x}: ${y ?? ''}column`))
-        })
+        }
+        book.transformTarget?.addEventListener('data', this.#onBookData)
+    }
+    // Warm the sections on either side of the one shown, so crossing a
+    // chapter boundary does not wait for an inflate and its resources.
+    #preload(index) {
+        if (!this.#canGoToIndex(index) || index === this.#index
+            || this.#preloaded.has(index)) return
+        const section = this.sections[index]
+        if (!section?.load) return
+        this.#preloaded.add(index)
+        Promise.resolve(section.load()).catch(() => this.#preloaded.delete(index))
+    }
+    #schedulePreload(index) {
+        clearTimeout(this.#preloadTimer)
+        this.#preloadTimer = setTimeout(() => {
+            this.#preloadTimer = null
+            for (const preloaded of this.#preloaded) {
+                if (Math.abs(preloaded - index) > 1) {
+                    this.#preloaded.delete(preloaded)
+                    this.sections[preloaded]?.unload?.()
+                }
+            }
+            this.#preload(index + 1)
+            this.#preload(index - 1)
+        }, 400)
     }
     #createView() {
         if (this.#view) {
@@ -971,6 +1004,8 @@ export class Paginator extends HTMLElement {
     async #display(promise) {
         const { index, src, anchor, onLoad, select } = await promise
         this.#index = index
+        // The view now owns this section's reference.
+        this.#preloaded.delete(index)
         const hasFocus = this.#view?.document?.hasFocus()
         if (src) {
             const view = this.#createView()
@@ -1018,6 +1053,7 @@ export class Paginator extends HTMLElement {
                     return {}
                 }))
         }
+        this.#schedulePreload(this.#index)
     }
     async goTo(target) {
         if (this.#locked) return
@@ -1119,6 +1155,12 @@ export class Paginator extends HTMLElement {
         this.#view.document.defaultView.focus()
     }
     destroy() {
+        clearTimeout(this.#preloadTimer)
+        this.#preloadTimer = null
+        for (const index of this.#preloaded) this.sections[index]?.unload?.()
+        this.#preloaded.clear()
+        this.#book?.transformTarget?.removeEventListener('data', this.#onBookData)
+        this.#book = null
         this.#observer.unobserve(this)
         this.#view.destroy()
         this.#view = null

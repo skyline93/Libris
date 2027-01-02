@@ -26,3 +26,7 @@ with the rest of the code.
   section from the recorded spine CFIs.
 - `view.js` — `makeBook()` and the view's `open()` pass the open options through
   to the EPUB loader.
+- `paginator.js` — the sections on either side of the current one are preloaded
+  after it settles, so crossing a chapter does not wait for an inflate. The
+  book's `data` listener is removed when the view is destroyed, which lets one
+  parsed book be shown by more than one view.
