@@ -13,6 +13,8 @@ pub struct ClientConfig {
     pub version: &'static str,
     /// Server time in Unix milliseconds, used to correct the local clock.
     pub server_time: i64,
+    /// Origin the browser must use, or `None` when any host is accepted.
+    pub canonical_origin: Option<String>,
     /// Optional features the server exposes.
     pub features: Features,
 }
@@ -27,10 +29,11 @@ pub struct Features {
 }
 
 /// Return the client bootstrap payload.
-pub async fn config(State(_state): State<AppState>) -> Json<ClientConfig> {
+pub async fn config(State(state): State<AppState>) -> Json<ClientConfig> {
     Json(ClientConfig {
         version: env!("CARGO_PKG_VERSION"),
         server_time: now_ms(),
+        canonical_origin: state.config.canonical_origin.clone(),
         features: Features {
             ai: false,
             notes: false,

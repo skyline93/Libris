@@ -23,6 +23,7 @@ fn state(dir: &TempDir, web_dir: PathBuf) -> AppState {
         bind: "127.0.0.1:0".parse().expect("addr"),
         web_dir,
         max_upload_mb: 16,
+        canonical_origin: None,
     };
     AppState::new(config).expect("state")
 }

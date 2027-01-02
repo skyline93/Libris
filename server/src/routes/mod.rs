@@ -11,10 +11,10 @@ mod settings;
 mod stats;
 
 use axum::Router;
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -47,10 +47,68 @@ async fn static_cache_headers(request: Request, next: Next) -> Response {
     response
 }
 
+/// Lowercase a `Host` header value and drop its port, keeping IPv6 brackets.
+fn host_without_port(value: &str) -> String {
+    let trimmed = value.trim();
+    if let Some(rest) = trimmed.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        return format!("[{}]", &rest[..end]).to_ascii_lowercase();
+    }
+    trimmed
+        .rsplit_once(':')
+        .map_or(trimmed, |(host, _)| host)
+        .to_ascii_lowercase()
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1")
+}
+
+/// Whether a request reaches one of the server's alternate names, such as the
+/// Tailscale hostname, instead of the configured canonical origin.
+fn is_foreign_host(host_header: &str, canonical_host: Option<&str>) -> bool {
+    let Some(canonical_host) = canonical_host else {
+        return false;
+    };
+    let request_host = host_without_port(host_header);
+    !is_loopback_host(&request_host) && request_host != canonical_host
+}
+
+/// Redirect page requests on any alternate hostname to the canonical origin.
+///
+/// API requests are left alone: they carry writes and must keep working while
+/// a client is still moving to the canonical origin, and a cross-origin
+/// redirect of a `fetch` would fail CORS.
+async fn canonical_redirect(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.uri().path().starts_with("/api/") {
+        return next.run(request).await;
+    }
+    let canonical = state.config.canonical_origin.as_deref();
+    let canonical_host = state.config.canonical_host();
+    let foreign = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|host| is_foreign_host(host, canonical_host.as_deref()));
+    match canonical {
+        Some(canonical) if foreign => {
+            let path = request.uri().path_and_query().map_or("/", |pq| pq.as_str());
+            Redirect::permanent(&format!("{canonical}{path}")).into_response()
+        }
+        _ => next.run(request).await,
+    }
+}
+
 /// Build the application router.
 pub fn router(state: AppState) -> Router {
     let index = state.config.web_dir.join("index.html");
     let static_files = ServeDir::new(&state.config.web_dir).fallback(ServeFile::new(&index));
+    let redirect_state = state.clone();
 
     let api = Router::new()
         .route("/health", get(health::health))
@@ -67,5 +125,36 @@ pub fn router(state: AppState) -> Router {
         .fallback_service(static_files)
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn(static_cache_headers))
+        .layer(middleware::from_fn_with_state(
+            redirect_state,
+            canonical_redirect,
+        ))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn treats_the_canonical_host_and_loopback_as_local() {
+        let canonical = Some("libris.example.com");
+        assert!(!is_foreign_host("libris.example.com", canonical));
+        assert!(!is_foreign_host("libris.example.com:443", canonical));
+        assert!(!is_foreign_host("localhost:8080", canonical));
+        assert!(!is_foreign_host("127.0.0.1:8080", canonical));
+        assert!(!is_foreign_host("[::1]:8080", canonical));
+    }
+
+    #[test]
+    fn detects_alternate_hostnames() {
+        let canonical = Some("libris.example.com");
+        assert!(is_foreign_host("reader.tailnet.ts.net:8443", canonical));
+        assert!(is_foreign_host("10.0.0.5", canonical));
+    }
+
+    #[test]
+    fn ignores_hosts_without_a_canonical_origin() {
+        assert!(!is_foreign_host("anything.example", None));
+    }
 }

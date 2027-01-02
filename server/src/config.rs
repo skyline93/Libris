@@ -4,6 +4,8 @@ use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+use axum::http::Uri;
+
 use crate::error::{AppError, Result};
 
 /// Runtime configuration.
@@ -17,6 +19,8 @@ pub struct Config {
     pub web_dir: PathBuf,
     /// Largest accepted upload, in mebibytes.
     pub max_upload_mb: u64,
+    /// Origin the browser should use, when every other host must redirect to it.
+    pub canonical_origin: Option<String>,
 }
 
 impl Config {
@@ -37,13 +41,24 @@ impl Config {
             })?,
             Err(_) => DEFAULT_MAX_UPLOAD_MB,
         };
+        let canonical_origin = match env::var("LIBRIS_CANONICAL_ORIGIN") {
+            Ok(raw) if !raw.trim().is_empty() => Some(parse_canonical_origin(&raw)?),
+            _ => None,
+        };
 
         Ok(Self {
             data_dir,
             bind,
             web_dir,
             max_upload_mb,
+            canonical_origin,
         })
+    }
+
+    /// Host of the canonical origin, without a port.
+    #[must_use]
+    pub fn canonical_host(&self) -> Option<String> {
+        self.canonical_origin.as_deref().and_then(host_of_origin)
     }
 }
 
@@ -53,6 +68,34 @@ const DEFAULT_MAX_UPLOAD_MB: u64 = 256;
 fn parse_bind(raw: &str) -> Result<SocketAddr> {
     raw.parse()
         .map_err(|_| AppError::Config(format!("LIBRIS_BIND is not a socket address: {raw}")))
+}
+
+/// Validate an origin such as `https://libris.example.com` and drop the trailing
+/// slash. The browser needs a bare origin so it can be compared to
+/// `location.origin` and concatenated with a path.
+fn parse_canonical_origin(raw: &str) -> Result<String> {
+    let origin = raw.trim().trim_end_matches('/');
+    let uri: Uri = origin
+        .parse()
+        .map_err(|_| AppError::Config(format!("LIBRIS_CANONICAL_ORIGIN is not a URL: {raw}")))?;
+    let scheme_is_http = matches!(uri.scheme_str(), Some("http" | "https"));
+    if !scheme_is_http || uri.authority().is_none() || uri.query().is_some() {
+        return Err(AppError::Config(format!(
+            "LIBRIS_CANONICAL_ORIGIN must be an http(s) origin without a path: {raw}"
+        )));
+    }
+    let path = uri.path();
+    if !matches!(path, "" | "/") {
+        return Err(AppError::Config(format!(
+            "LIBRIS_CANONICAL_ORIGIN must not contain a path: {raw}"
+        )));
+    }
+    Ok(origin.to_string())
+}
+
+fn host_of_origin(origin: &str) -> Option<String> {
+    let uri: Uri = origin.parse().ok()?;
+    Some(uri.authority()?.host().to_ascii_lowercase())
 }
 
 #[cfg(test)]
@@ -68,5 +111,25 @@ mod tests {
     #[test]
     fn rejects_a_port_only_value() {
         assert!(parse_bind("9000").is_err());
+    }
+
+    #[test]
+    fn keeps_a_bare_canonical_origin() {
+        assert_eq!(
+            parse_canonical_origin("https://libris.example.com/").expect("valid origin"),
+            "https://libris.example.com"
+        );
+        assert_eq!(
+            parse_canonical_origin("http://127.0.0.1:8080").expect("valid origin"),
+            "http://127.0.0.1:8080"
+        );
+    }
+
+    #[test]
+    fn rejects_a_canonical_origin_with_a_path_or_query() {
+        assert!(parse_canonical_origin("https://libris.example.com/app").is_err());
+        assert!(parse_canonical_origin("https://libris.example.com?x=1").is_err());
+        assert!(parse_canonical_origin("libris.example.com").is_err());
+        assert!(parse_canonical_origin("").is_err());
     }
 }
