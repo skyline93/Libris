@@ -17,6 +17,7 @@ const USAGE: &str = "usage:
   libris-eval scripted [--port N]        serve the deterministic stand-in used to record a cassette
   libris-eval run --set NAME (--cassettes FILE | --record FILE --upstream URL | --upstream URL)
                                          [--out LABEL] [--limit N]
+                                         [--chat-model NAME] [--embed-model NAME] [--knowledge]
                                          ask every question through `libris ask` and grade the answers
   libris-eval compare A.jsonl B.jsonl    sign test on key facts between two runs
   libris-eval kappa A.jsonl B.jsonl      Cohen's kappa between two ratings files";
@@ -230,8 +231,16 @@ async fn run_set(args: &[String]) -> Result<(), String> {
     let mut cassettes = None;
     let mut record = None;
     let mut upstream = None;
+    let mut chat_model = None;
+    let mut embed_model = None;
+    let mut knowledge = false;
     let mut index = 0;
     while index < args.len() {
+        if args[index] == "--knowledge" {
+            knowledge = true;
+            index += 1;
+            continue;
+        }
         let value = args.get(index + 1).ok_or_else(|| USAGE.to_owned())?;
         match args[index].as_str() {
             "--set" => set = Some(value.clone()),
@@ -240,6 +249,8 @@ async fn run_set(args: &[String]) -> Result<(), String> {
             "--cassettes" => cassettes = Some(PathBuf::from(value)),
             "--record" => record = Some(PathBuf::from(value)),
             "--upstream" => upstream = Some(value.clone()),
+            "--chat-model" => chat_model = Some(value.clone()),
+            "--embed-model" => embed_model = Some(value.clone()),
             _ => return Err(USAGE.to_owned()),
         }
         index += 2;
@@ -255,6 +266,9 @@ async fn run_set(args: &[String]) -> Result<(), String> {
         label: label.unwrap_or_else(|| "latest".to_owned()),
         limit,
         source,
+        chat_model: chat_model.or_else(|| std::env::var("LIBRIS_LLM_MODEL").ok()),
+        embed_model: embed_model.or_else(|| std::env::var("LIBRIS_EMBED_MODEL").ok()),
+        knowledge,
     };
     run::run(&options).await
 }

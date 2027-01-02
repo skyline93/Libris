@@ -72,6 +72,8 @@ pub struct Manifest {
     pub prompt_hash: Option<String>,
     /// Knowledge-base version; zero until the knowledge layer exists.
     pub kb_version: i64,
+    /// Whether the run built the knowledge layer before asking.
+    pub knowledge: bool,
     /// Cassette file, when answers were replayed or recorded.
     pub cassette: Option<String>,
     /// Prompts or texts that were not in the cassette.
@@ -106,6 +108,7 @@ pub fn manifest(heldout: bool, endpoint: &str) -> Result<Manifest, String> {
         embed_model: None,
         prompt_hash: None,
         kb_version: 0,
+        knowledge: false,
         cassette: None,
         cassette_misses: 0,
     })
