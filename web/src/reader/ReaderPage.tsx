@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
 import { errorText } from "../i18n/errors";
+import { readBookFile, storeBookFile } from "../store/bookFiles";
 import { nextTimestamp } from "../store/clock";
 import { deleteAnnotation, saveAnnotation } from "../store/mutations";
 import { pushNotice } from "../store/notices";
@@ -43,6 +44,12 @@ export function ReaderPage() {
   const file = useQuery({
     queryKey: ["file", id],
     queryFn: async () => {
+      // A local copy makes the open a disk read instead of a Service Worker
+      // round trip; the network path below also fills it for next time.
+      const local = await readBookFile(id);
+      if (local && local.size > 0) {
+        return new File([local], `${id}.epub`, { type: "application/epub+zip" });
+      }
       let response: Response;
       try {
         response = await fetch(api.fileUrl(id));
@@ -56,6 +63,7 @@ export function ReaderPage() {
         throw new Error(t("reader.fileUnavailable"));
       }
       const blob = await response.blob();
+      void storeBookFile(id, blob);
       // foliate-js inspects the file name to tell formats apart.
       return new File([blob], `${id}.epub`, { type: "application/epub+zip" });
     },

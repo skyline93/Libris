@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useBooks, useProgress } from "../api/queries";
@@ -5,6 +6,7 @@ import { openedLabel } from "../lib/format";
 import { BookCard } from "../library/BookCard";
 import { BookCover } from "../library/BookCover";
 import { BookMenu } from "../library/BookMenu";
+import { ensureBookFile } from "../store/bookFiles";
 import { GoalCard } from "./GoalCard";
 
 export function ReadingNowPage() {
@@ -15,6 +17,13 @@ export function ReadingNowPage() {
   const progress = useProgress(current?.id);
   const percent = Math.round((progress.data?.fraction ?? 0) * 100);
   const started = Boolean(progress.data && progress.data.fraction > 0);
+
+  // The book most likely to be opened next is fetched while the page is read.
+  useEffect(() => {
+    if (current) {
+      void ensureBookFile(current.id);
+    }
+  }, [current]);
 
   return (
     <section className="page page--reading">
@@ -46,6 +55,8 @@ export function ReadingNowPage() {
                 to={`/books/${current.id}`}
                 className="current__cover"
                 aria-label={`Open ${current.title}`}
+                onPointerEnter={() => void ensureBookFile(current.id)}
+                onPointerDown={() => void ensureBookFile(current.id)}
               >
                 <BookCover book={current} />
               </Link>
@@ -67,7 +78,12 @@ export function ReadingNowPage() {
                 <p className="current__meta">{openedLabel(current.last_opened_at)}</p>
 
                 <div className="current__actions">
-                  <Link className="button button--primary" to={`/books/${current.id}/read`}>
+                  <Link
+                    className="button button--primary"
+                    to={`/books/${current.id}/read`}
+                    onPointerEnter={() => void ensureBookFile(current.id)}
+                    onPointerDown={() => void ensureBookFile(current.id)}
+                  >
                     {progress.isPending || started ? t("reading.continue") : t("reading.start")}
                   </Link>
                   <BookMenu book={current} />
