@@ -66,6 +66,10 @@ impl Provider for Scripted {
     fn embedding_model(&self) -> &str {
         &self.embed_model
     }
+
+    fn model_name(&self, _role: libris_server::llm::ModelRole) -> &'static str {
+        "scripted"
+    }
 }
 
 fn extraction_reply() -> String {
@@ -300,4 +304,183 @@ async fn an_unknown_book_is_not_found() {
             .await
             .is_err()
     );
+}
+
+// ---- story map ----------------------------------------------------------
+
+/// Answers extraction from a queue and builds chapter/card replies from the
+/// passage ids it was shown, so the replies do not depend on the book id.
+struct StoryScripted {
+    extraction: Mutex<VecDeque<String>>,
+    embed_model: String,
+}
+
+impl Provider for StoryScripted {
+    fn generate<'a>(
+        &'a self,
+        request: &'a GenerateRequest,
+    ) -> BoxFuture<'a, Result<Generated, LlmError>> {
+        Box::pin(async move {
+            let user = request
+                .messages
+                .iter()
+                .rev()
+                .find(|message| message.role == "user")
+                .map(|message| message.content.clone())
+                .unwrap_or_default();
+            let text = if user.starts_with("Chapter ") || user.starts_with("Entity:") {
+                let (id, quote) = first_passage(&user);
+                if user.starts_with("Chapter ") {
+                    json!({
+                        "beats": [{"text": "An event happens.", "passage_id": id, "quote": quote}],
+                        "summary": "The chapter moves the story on."
+                    })
+                    .to_string()
+                } else {
+                    json!({
+                        "bullets": [{"text": "A fact about the person.", "passage_id": id, "quote": quote}]
+                    })
+                    .to_string()
+                }
+            } else {
+                self.extraction
+                    .lock()
+                    .expect("lock")
+                    .pop_front()
+                    .unwrap_or_else(|| "{}".to_owned())
+            };
+            Ok(Generated {
+                text,
+                model: "scripted".to_owned(),
+                usage: Usage::default(),
+            })
+        })
+    }
+
+    fn embed<'a>(&'a self, texts: &'a [String]) -> BoxFuture<'a, Result<Embedded, LlmError>> {
+        Box::pin(async move {
+            Ok(Embedded {
+                vectors: texts.iter().map(|_| vec![1.0_f32, 0.0, 0.0, 0.0]).collect(),
+                model: self.embed_model.clone(),
+                usage: Usage::default(),
+            })
+        })
+    }
+
+    fn embedding_model(&self) -> &str {
+        &self.embed_model
+    }
+
+    fn model_name(&self, _role: libris_server::llm::ModelRole) -> &'static str {
+        "scripted"
+    }
+}
+
+fn first_passage(prompt: &str) -> (String, String) {
+    let start = prompt.find('[').map_or(0, |index| index + 1);
+    let end = prompt[start..]
+        .find(']')
+        .map_or(start, |index| start + index);
+    let id = prompt[start..end].to_owned();
+    let text = prompt[end + 1..].trim_start();
+    let quote = text
+        .split(['.', '。'])
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    (id, quote)
+}
+
+fn story_state(dir: &TempDir, reply: &str) -> AppState {
+    let config = Config {
+        data_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().expect("addr"),
+        web_dir: dir.path().join("web"),
+        max_upload_mb: 16,
+        canonical_origin: None,
+        features_ai: true,
+        llm: None,
+    };
+    let mut state = AppState::new(config).expect("state");
+    state.llm = Some(Llm::with_provider(
+        Arc::new(StoryScripted {
+            extraction: Mutex::new(VecDeque::from([reply.to_owned()])),
+            embed_model: "scripted-embed".to_owned(),
+        }),
+        state.db.clone(),
+    ));
+    state
+}
+
+#[tokio::test]
+async fn a_story_map_keeps_only_verbatim_quotes() {
+    use libris_server::kb::storymap;
+    let dir = TempDir::new().expect("tempdir");
+    let state = story_state(&dir, &extraction_reply());
+    let book = book(&state).await;
+    let report = kb::build(&state, &book, &BuildOptions::default())
+        .await
+        .expect("build");
+    let version = KbVersion(report.version);
+    let map = storymap::generate(&state, &book, version)
+        .await
+        .expect("map");
+    assert_eq!(map.summaries, 1);
+    assert_eq!(map.beats, 1);
+    assert_eq!(map.cards, 2, "both entities get a card");
+    assert_eq!(map.bullets, 2);
+
+    let conn = state.db.conn().expect("conn");
+    let chapters = storymap::all_chapters(&conn, &book, version).expect("maps");
+    let chapter = chapters.get(&0).expect("chapter");
+    assert_eq!(chapter.beats.len(), 1);
+    assert!(chapter.beats[0].quote.contains("Old Tam kept the light"));
+    assert_eq!(chapter.beats[0].section_index, 0);
+    for id in ["entity:old-tam", "entity:corrow-point"] {
+        let card = storymap::entity_card(&conn, &book, version, id)
+            .expect("card")
+            .expect("present");
+        assert_eq!(card.bullets.len(), 1);
+        assert_ne!(card.bullets[0].quote, "");
+    }
+}
+
+#[tokio::test]
+async fn visible_story_context_stops_at_the_reader_position() {
+    use libris_server::assistant::story;
+    let dir = TempDir::new().expect("tempdir");
+    let state = story_state(&dir, &extraction_reply());
+    let book = book(&state).await;
+    let report = kb::build(&state, &book, &BuildOptions::default())
+        .await
+        .expect("build");
+    let version = KbVersion(report.version);
+    libris_server::kb::storymap::generate(&state, &book, version)
+        .await
+        .expect("map");
+
+    let store = SnapshotStore::new(&state.config.data_dir, state.db.clone());
+    let graph = store.open_graph(&book, version).expect("graph");
+    let conn = state.db.conn().expect("conn");
+
+    let visible = Scope::single(book.clone(), Some(0));
+    let named = story::named_entities(graph.as_ref(), "Who is Old Tam?", &visible).expect("named");
+    assert_eq!(named.len(), 1, "the alias is recognised");
+    let context = story::context(&conn, &book, version, &visible, &named).expect("context");
+    assert_eq!(context.beats, 1);
+    assert_eq!(context.bullets, 1);
+    assert_eq!(context.passages.len(), 1);
+
+    let hidden = Scope::single(book.clone(), Some(-1));
+    let named = story::named_entities(graph.as_ref(), "Who is Old Tam?", &hidden).expect("named");
+    assert!(
+        named.is_empty(),
+        "an entity with no visible mention is unknown"
+    );
+    let context = story::context(&conn, &book, version, &hidden, &named).expect("context");
+    assert_eq!(context.beats, 0);
+    assert!(context.passages.is_empty());
+
+    assert_eq!(graph.entities(&visible).expect("entities").len(), 2);
 }

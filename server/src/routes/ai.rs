@@ -13,7 +13,7 @@ use futures_util::stream;
 use crate::assistant::AskRequest;
 use crate::assistant::grounded;
 use crate::error::{AppError, Result};
-use crate::kb::{self, BuildOptions, BuildReport, Estimate};
+use crate::kb::{self, BuildOptions, BuildReport, Estimate, MapReport};
 use crate::state::AppState;
 use crate::store::snapshot::SnapshotStore;
 
@@ -22,6 +22,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/ai/chat", post(chat))
         .route("/ai/process", post(process))
+        .route("/ai/storymap", post(storymap))
         .route("/ai/kb/{book}", get(kb_status))
         .route("/ai/kb/{book}/estimate", get(kb_estimate))
 }
@@ -52,6 +53,31 @@ async fn process(
         force: request.force,
     };
     Ok(Json(kb::build(&state, &request.book_id, &options).await?))
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct StoryMapRequest {
+    /// Book to map.
+    pub book_id: String,
+}
+
+/// Generate chapter maps and entity cards for the active version.
+async fn storymap(
+    State(state): State<AppState>,
+    Json(request): Json<StoryMapRequest>,
+) -> Result<Json<MapReport>> {
+    enabled(&state)?;
+    let store = SnapshotStore::new(&state.config.data_dir, state.db.clone());
+    let version = store.active(&request.book_id)?;
+    if !version.exists() {
+        return Err(AppError::conflict(
+            "no_knowledge_layer",
+            "build the knowledge layer before mapping the book",
+        ));
+    }
+    Ok(Json(
+        kb::storymap::generate(&state, &request.book_id, version).await?,
+    ))
 }
 
 /// Active knowledge-base version and its manifest.

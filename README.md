@@ -88,7 +88,11 @@ Build the knowledge layer from a terminal, against the running server:
 libris process --book <book-id> --estimate          # cost, in calls and tokens
 libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token>
 libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token> --force
+libris storymap --book <book-id> --base-url http://127.0.0.1:8080 --token <token>
 ```
+
+`libris storymap` writes chapter maps and entity cards for the active version;
+the assistant uses their passages as context, never as evidence.
 
 The build writes `data/kb/<book>/<version>/` and switches the active version
 only after the snapshot is complete; the previous version keeps serving until

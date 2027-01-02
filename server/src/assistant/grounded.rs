@@ -9,7 +9,7 @@
 
 use super::answer::{AnswerClaim, AskRequest, GroundedAnswer, RefusalReason};
 use super::claims;
-use super::fusion;
+use super::fusion::{self, Fused};
 use super::retrieval;
 use super::selection::{pin, resolve_selection};
 use super::vectors;
@@ -64,8 +64,9 @@ pub async fn answer(state: &AppState, request: AskRequest) -> Result<GroundedAns
         .unwrap_or_default();
     let keyword = retrieval::search_fts(&conn, &request.question, &scope, RETRIEVE_LIMIT)?;
     let vector = vectors::search(&conn, llm.embedding_model(), &query, &scope, RETRIEVE_LIMIT)?;
-    let fused = fusion::fuse(&keyword, &vector, CONTEXT_LIMIT);
-    let fused = pin(fused, pinned.as_ref());
+    let mut fused = fusion::fuse(&keyword, &vector, CONTEXT_LIMIT);
+    fused = pin(fused, pinned.as_ref());
+    let story = story_context(state, &conn, &request, &scope, &mut fused)?;
     if fused.is_empty() {
         return Ok(GroundedAnswer::refused(
             &request,
@@ -89,6 +90,7 @@ pub async fn answer(state: &AppState, request: AskRequest) -> Result<GroundedAns
         return Ok(GroundedAnswer::refused(&request, &scope, reason));
     }
 
+    let _ = story;
     let survivors = claims::screen(reply, &fused, version, &scope);
     if survivors.is_empty() {
         return Ok(GroundedAnswer::refused(
@@ -117,6 +119,42 @@ pub async fn answer(state: &AppState, request: AskRequest) -> Result<GroundedAns
         claims,
         refusal: None,
     })
+}
+
+/// Add passages referenced by the visible story map to the context.
+///
+/// The map is context, not evidence: it contributes passages, and a claim that
+/// cites one of them is validated like any other.
+fn story_context(
+    state: &AppState,
+    conn: &rusqlite::Connection,
+    request: &AskRequest,
+    scope: &Scope,
+    fused: &mut Vec<Fused>,
+) -> Result<Option<super::story::StoryContext>> {
+    let store = crate::store::SnapshotStore::new(&state.config.data_dir, state.db.clone());
+    let version = store.active(&request.book_id)?;
+    if !version.exists() {
+        return Ok(None);
+    }
+    let graph = store.open_graph(&request.book_id, version)?;
+    let named = super::story::named_entities(graph.as_ref(), &request.question, scope)?;
+    let context = super::story::context(conn, &request.book_id, version, scope, &named)?;
+    let mut ids = fused
+        .iter()
+        .map(|hit| hit.passage.id.clone())
+        .collect::<std::collections::HashSet<_>>();
+    for passage in &context.passages {
+        if ids.insert(passage.id.clone()) {
+            fused.push(Fused {
+                passage: passage.clone(),
+                score: 0.5,
+                keyword_rank: None,
+                vector_rank: None,
+            });
+        }
+    }
+    Ok(Some(context))
 }
 
 fn supported_claims(
