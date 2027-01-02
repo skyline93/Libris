@@ -1,5 +1,6 @@
 /** Parsed-book snapshots, kept per book and engine version. */
 
+import { serverLacksBook } from "./bookFiles";
 import { getDb } from "./db";
 
 /**
@@ -38,7 +39,12 @@ export async function saveBookSnapshot(bookId: string, data: string): Promise<vo
   }
 }
 
-/** Drop snapshots for books that left the library and for older engines. */
+/**
+ * Drop snapshots for older engines and for books the server no longer has.
+ *
+ * As with local files, a book missing from `liveIds` is only a candidate: the
+ * list can be older than the library, so the server has to answer `404`.
+ */
 export async function pruneBookSnapshots(liveIds: readonly string[]): Promise<void> {
   try {
     const db = await getDb();
@@ -46,7 +52,11 @@ export async function pruneBookSnapshots(liveIds: readonly string[]): Promise<vo
     const keys = await db.getAllKeys("snapshots");
     for (const key of keys) {
       const [engine, bookId] = key.split(":");
-      if (engine !== ENGINE_VERSION || !bookId || !live.has(bookId)) {
+      if (engine !== ENGINE_VERSION) {
+        await db.delete("snapshots", key);
+        continue;
+      }
+      if (!bookId || (!live.has(bookId) && (await serverLacksBook(bookId)))) {
         await db.delete("snapshots", key);
       }
     }

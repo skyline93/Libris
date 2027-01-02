@@ -141,12 +141,33 @@ export function ensureBookFile(bookId: string): Promise<boolean> {
   return task;
 }
 
-/** Forget copies of books that no longer exist. */
+/**
+ * Forget copies of books the server no longer has.
+ *
+ * `liveIds` comes from the library list, which can be older than the library:
+ * a cached or persisted list misses books added since, and while offline it is
+ * whatever was last stored. A missing id is therefore only a candidate. The
+ * copy is dropped after the server answers `404` for it; any other answer, or
+ * no answer at all, keeps the copy.
+ */
 export async function pruneBookFiles(liveIds: readonly string[]): Promise<void> {
   const live = new Set(liveIds);
   for (const id of readIndex()) {
-    if (!live.has(id)) {
-      await removeBookFile(id);
+    if (live.has(id) || !(await serverLacksBook(id))) {
+      continue;
     }
+    await removeBookFile(id);
+  }
+}
+
+/** Whether the server answers `404` for a book, the only proof it is gone. */
+export async function serverLacksBook(bookId: string): Promise<boolean> {
+  try {
+    const response = await fetch(`/api/books/${bookId}`, {
+      headers: { Accept: "application/json" },
+    });
+    return response.status === 404;
+  } catch {
+    return false;
   }
 }
