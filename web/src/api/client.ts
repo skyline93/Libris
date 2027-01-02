@@ -20,6 +20,9 @@ import type {
 
 export type * from "./types";
 
+/** Version this client speaks; the server rejects versions it does not know. */
+const API_VERSION = "1";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -35,6 +38,7 @@ export class ApiError extends Error {
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
+  headers.set("X-Libris-Api", API_VERSION);
   if (init.method && init.method !== "GET") {
     headers.set("X-Libris-Request", "1");
   }
@@ -59,6 +63,7 @@ async function send(
 ): Promise<void> {
   const headers: Record<string, string> = {
     Accept: "application/json",
+    "X-Libris-Api": API_VERSION,
     "X-Libris-Request": "1",
   };
   if (body !== undefined) {
@@ -141,7 +146,7 @@ export const api = {
 
   progress: async (id: string): Promise<Progress | null> => {
     const response = await fetch(`/api/books/${id}/progress`, {
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", "X-Libris-Api": API_VERSION },
     });
     if (response.status === 204) {
       return null;
@@ -171,7 +176,7 @@ export const api = {
   deleteAnnotation: (id: string) =>
     fetch(`/api/annotations/${id}`, {
       method: "DELETE",
-      headers: { "X-Libris-Request": "1" },
+      headers: { "X-Libris-Request": "1", "X-Libris-Api": API_VERSION },
     }).then((response) => {
       if (!response.ok && response.status !== 404) {
         throw new ApiError(response.status, "delete_failed", response.statusText);

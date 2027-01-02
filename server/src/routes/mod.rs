@@ -19,7 +19,15 @@ use axum::routing::get;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
+use crate::error::AppError;
 use crate::state::AppState;
+
+/// Version of the JSON API this server speaks.
+pub const API_VERSION: u32 = 1;
+/// Oldest client version the server still accepts.
+pub const MIN_CLIENT_VERSION: u32 = 1;
+/// Request header that names the client's API version.
+pub const API_HEADER: &str = "x-libris-api";
 
 /// Cache policy for the built client.
 ///
@@ -125,6 +133,27 @@ async fn canonical_redirect(
     }
 }
 
+/// Reject a client that asks for an API version this server does not speak.
+///
+/// A missing header is a legacy client and is accepted; additions inside one
+/// version are always backward compatible.
+async fn api_version_guard(request: Request, next: Next) -> Response {
+    if request.uri().path().starts_with("/api/")
+        && let Some(raw) = request
+            .headers()
+            .get(API_HEADER)
+            .and_then(|value| value.to_str().ok())
+        && raw.trim().parse::<u32>() != Ok(API_VERSION)
+    {
+        return AppError::bad_request(
+            "unsupported_api_version",
+            format!("this server speaks API version {API_VERSION}"),
+        )
+        .into_response();
+    }
+    next.run(request).await
+}
+
 /// Build the application router.
 pub fn router(state: AppState) -> Router {
     let index = state.config.web_dir.join("index.html");
@@ -150,6 +179,7 @@ pub fn router(state: AppState) -> Router {
             redirect_state,
             canonical_redirect,
         ))
+        .layer(middleware::from_fn(api_version_guard))
         .with_state(state)
 }
 

@@ -47,7 +47,27 @@ const MIGRATIONS: &[Migration] = &[
         id: "m003_book_text",
         sql: m003_book_text(),
     },
+    Migration {
+        id: "m004_change_log",
+        sql: m004_change_log(),
+    },
 ];
+
+/// Append-only record of user-visible writes.
+///
+/// Every library write adds a row in the same transaction. There is no sync
+/// endpoint yet; the table exists so a future client can catch up without a
+/// second write path appearing in the repositories.
+const fn m004_change_log() -> &'static str {
+    "CREATE TABLE change_log (
+       seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+       entity     TEXT NOT NULL,
+       id         TEXT NOT NULL,
+       op         TEXT NOT NULL,
+       updated_at INTEGER NOT NULL
+     );
+     CREATE INDEX change_log_entity ON change_log(entity, id);"
+}
 
 const fn m002_book_section_count() -> &'static str {
     "ALTER TABLE books ADD COLUMN section_count INTEGER NOT NULL DEFAULT 0;"
@@ -276,6 +296,13 @@ mod tests {
         Migration { id, sql }
     }
 
+    fn registry_ids() -> Vec<String> {
+        MIGRATIONS
+            .iter()
+            .map(|migration| migration.id.to_owned())
+            .collect()
+    }
+
     fn applied(conn: &Connection) -> Vec<String> {
         let mut stmt = conn
             .prepare("SELECT id FROM schema_migrations ORDER BY id")
@@ -295,14 +322,7 @@ mod tests {
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .expect("version");
         assert_eq!(version, LATEST);
-        assert_eq!(
-            applied(&conn),
-            vec![
-                "m001_initial_schema",
-                "m002_book_section_count",
-                "m003_book_text"
-            ]
-        );
+        assert_eq!(applied(&conn), registry_ids());
     }
 
     #[test]
@@ -323,14 +343,7 @@ mod tests {
         conn.pragma_update(None, "user_version", 2)
             .expect("set version");
         run(&mut conn).expect("run");
-        assert_eq!(
-            applied(&conn),
-            vec![
-                "m001_initial_schema",
-                "m002_book_section_count",
-                "m003_book_text"
-            ]
-        );
+        assert_eq!(applied(&conn), registry_ids());
     }
 
     #[test]

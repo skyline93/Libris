@@ -6,6 +6,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 
+use crate::db::change_log::{Change, Op};
+use crate::db::write as db_write;
 use crate::error::Result;
 use crate::reading::{self, NewSession, Stats};
 use crate::state::AppState;
@@ -22,7 +24,16 @@ async fn record(
     Json(session): Json<NewSession>,
 ) -> Result<StatusCode> {
     let conn = state.db.conn()?;
-    reading::record(&conn, &session)?;
+    let now = crate::state::now_ms();
+    db_write::write(&conn, |tx| {
+        let inserted = reading::record(tx, &session)?;
+        let changes = if inserted {
+            vec![Change::new("reading_session", &session.id, Op::Create, now)]
+        } else {
+            Vec::new()
+        };
+        Ok(((), changes))
+    })?;
     Ok(StatusCode::NO_CONTENT)
 }
 

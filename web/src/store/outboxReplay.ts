@@ -100,6 +100,7 @@ export async function sendOp(op: OutboxOp): Promise<SendResult> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-Libris-Request": "1",
+    "X-Libris-Api": "1",
   };
   if (op.body !== undefined) {
     headers["Content-Type"] = "application/json";

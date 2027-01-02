@@ -45,7 +45,7 @@ pub struct Stats {
 ///
 /// Returns a `400` error for an invalid day or duration, a `404` error for an
 /// unknown book, or an internal error when the insert fails.
-pub fn record(conn: &Connection, session: &NewSession) -> Result<()> {
+pub fn record(conn: &Connection, session: &NewSession) -> Result<bool> {
     if session.id.trim().is_empty() {
         return Err(AppError::bad_request("invalid_id", "a session needs an id"));
     }
@@ -73,12 +73,12 @@ pub fn record(conn: &Connection, session: &NewSession) -> Result<()> {
         return Err(AppError::not_found("book not found"));
     }
 
-    conn.execute(
+    let inserted = conn.execute(
         "INSERT OR IGNORE INTO reading_sessions (id, book_id, day, seconds)
          VALUES (?1, ?2, ?3, ?4)",
         params![session.id, session.book_id, session.day, session.seconds],
     )?;
-    Ok(())
+    Ok(inserted > 0)
 }
 
 /// Total reading time per day between two dates, inclusive.
