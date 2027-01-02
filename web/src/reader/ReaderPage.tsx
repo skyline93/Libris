@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
 import { useClientConfig } from "../api/queries";
-import { AssistantDrawer } from "../assistant/AssistantDrawer";
+import { AssistantDrawer, type DrawerSelection } from "../assistant/AssistantDrawer";
 import { errorText } from "../i18n/errors";
 import { nextTimestamp } from "../store/clock";
 import { deleteAnnotation, saveAnnotation } from "../store/mutations";
@@ -86,6 +86,7 @@ export function ReaderPage() {
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showAssistant, setShowAssistant] = useState(false);
+  const [askSelection, setAskSelection] = useState<DrawerSelection | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const fullscreen = useFullscreen();
   const saver = useProgressSaver(id);
@@ -309,11 +310,16 @@ export function ReaderPage() {
         {showAssistant && (
           <AssistantDrawer
             bookId={id}
+            selection={askSelection}
+            onClearSelection={() => setAskSelection(null)}
             onJump={(href) => {
               void controller.goTo(href);
               setShowAssistant(false);
             }}
-            onClose={() => setShowAssistant(false)}
+            onClose={() => {
+              setShowAssistant(false);
+              setAskSelection(null);
+            }}
           />
         )}
         {showNotes && (
@@ -333,6 +339,20 @@ export function ReaderPage() {
             anchor={selection.anchor}
             text={selection.text}
             onCreate={createHighlight}
+            onAsk={
+              clientConfig.data?.features.ai
+                ? () => {
+                    setAskSelection({
+                      href: selection.sectionHref ?? location.href,
+                      text: selection.text,
+                    });
+                    controller.clearSelection();
+                    setShowAssistant(true);
+                    setShowToc(false);
+                    setShowNotes(false);
+                  }
+                : undefined
+            }
             onDismiss={() => controller.clearSelection()}
           />
         )}

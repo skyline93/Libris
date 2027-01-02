@@ -4,6 +4,7 @@ import type {
   Annotation,
   ApiErrorBody,
   ApiToken,
+  AssistantSelection,
   AuthStatus,
   BookDetail,
   BookFilters,
@@ -105,7 +106,11 @@ async function send(
 }
 
 /** Ask the assistant and wait for the final answer event. */
-export async function askAssistant(bookId: string, question: string): Promise<GroundedAnswer> {
+export async function askAssistant(
+  bookId: string,
+  question: string,
+  selection?: AssistantSelection,
+): Promise<GroundedAnswer> {
   const response = await fetch("/api/ai/chat", {
     method: "POST",
     credentials: "same-origin",
@@ -115,7 +120,7 @@ export async function askAssistant(bookId: string, question: string): Promise<Gr
       "X-Libris-Api": API_VERSION,
       "X-Libris-Request": "1",
     },
-    body: JSON.stringify({ book_id: bookId, question }),
+    body: JSON.stringify({ book_id: bookId, question, selection: selection ?? null }),
   });
   if (!response.ok) {
     if (response.status === 401) {

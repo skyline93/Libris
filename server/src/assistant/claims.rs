@@ -76,16 +76,23 @@ struct Verdict {
 
 /// Ask the model for claims grounded in the retrieved passages.
 ///
+/// `selected` names the passage the reader highlighted, when there is one.
+///
 /// # Errors
 ///
 /// Returns an error when the endpoint fails or keeps returning unreadable JSON.
-pub async fn propose(state: &AppState, question: &str, passages: &[Fused]) -> Result<ClaimsReply> {
+pub async fn propose(
+    state: &AppState,
+    question: &str,
+    passages: &[Fused],
+    selected: Option<&str>,
+) -> Result<ClaimsReply> {
     generate_json(
         state,
         "claims",
         vec![
             Message::system(claims_system_prompt()),
-            Message::user(claims_user_prompt(question, passages)),
+            Message::user(claims_user_prompt(question, passages, selected)),
         ],
     )
     .await
@@ -204,7 +211,10 @@ When refusing, set refused to true and reason to one of not_in_book, outside_pos
         .to_owned()
 }
 
-fn claims_user_prompt(question: &str, passages: &[Fused]) -> String {
+fn claims_user_prompt(question: &str, passages: &[Fused], selected: Option<&str>) -> String {
+    let focus = selected.map_or_else(String::new, |id| {
+        format!("The reader selected passage {id}; prefer it when it answers the question.\n")
+    });
     let mut context = String::new();
     for hit in passages {
         let entry = format!("[{}] {}\n\n", hit.passage.id, hit.passage.text);
@@ -213,7 +223,7 @@ fn claims_user_prompt(question: &str, passages: &[Fused]) -> String {
         }
         context.push_str(&entry);
     }
-    format!("Question: {question}\n\nPassages:\n{context}")
+    format!("{focus}Question: {question}\n\nPassages:\n{context}")
 }
 
 fn verification_system_prompt() -> String {

@@ -362,4 +362,6 @@ export default {
     "The evidence found is not enough to answer this question.",
   "assistant.refusal.outside_scope": "The answer lies beyond your current reading position.",
   "assistant.refusal.unclear_question": "Ask a more specific question about the book.",
+  "selection.ask": "Ask",
+  "assistant.clearSelection": "Clear",
 } as const;
