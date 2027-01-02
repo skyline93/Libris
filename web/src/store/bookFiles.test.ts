@@ -109,4 +109,63 @@ describe("local book files", () => {
     expect(await readBookFile("book-4")).toBeNull();
     expect(await ensureBookFile("book-4")).toBe(false);
   });
+
+  describe("pruning", () => {
+    async function keptBook() {
+      const fetch = vi.fn(async () => new Response(new Blob(["book"]), { status: 200 }));
+      vi.stubGlobal("fetch", fetch);
+      const files = await import("./bookFiles");
+      await files.ensureBookFile("book-5");
+      return { files, fetch };
+    }
+
+    it("keeps a copy the list is missing but the server still has", async () => {
+      const { files } = await keptBook();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response("{}", { status: 200 })),
+      );
+
+      await files.pruneBookFiles([]);
+
+      expect(await files.readBookFile("book-5")).not.toBeNull();
+    });
+
+    it("keeps every copy when the server cannot be reached", async () => {
+      const { files } = await keptBook();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new TypeError("network down");
+        }),
+      );
+
+      await files.pruneBookFiles([]);
+
+      expect(await files.readBookFile("book-5")).not.toBeNull();
+    });
+
+    it("forgets a copy the server answers 404 for", async () => {
+      const { files } = await keptBook();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(null, { status: 404 })),
+      );
+
+      await files.pruneBookFiles([]);
+
+      expect(await files.readBookFile("book-5")).toBeNull();
+    });
+
+    it("does not ask the server about books the list has", async () => {
+      const { files } = await keptBook();
+      const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+      vi.stubGlobal("fetch", fetch);
+
+      await files.pruneBookFiles(["book-5"]);
+
+      expect(fetch).not.toHaveBeenCalled();
+      expect(await files.readBookFile("book-5")).not.toBeNull();
+    });
+  });
 });
