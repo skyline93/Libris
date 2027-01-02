@@ -19,6 +19,8 @@ pub struct Citation {
     pub book_id: String,
     /// Zero-based spine position.
     pub section_index: i64,
+    /// Section path, usable as a reader target.
+    pub section_href: String,
     /// Position inside the section.
     pub seq: i64,
     /// Passage id, `<book>:<section>:<seq>`.
@@ -40,6 +42,7 @@ impl Citation {
         Self {
             book_id: passage.book_id.clone(),
             section_index: passage.section_index,
+            section_href: passage.section_href.clone(),
             seq: passage.seq,
             passage_id: passage.id.clone(),
             text_version,
@@ -215,6 +218,7 @@ mod tests {
         let citation = Citation {
             book_id: "book-1".to_owned(),
             section_index: 2,
+            section_href: "ch.xhtml".to_owned(),
             seq: 1,
             passage_id: "book-1:2:1".to_owned(),
             text_version: 7,

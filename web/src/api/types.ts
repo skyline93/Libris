@@ -172,3 +172,26 @@ export interface ApiToken {
 export interface CreatedApiToken extends ApiToken {
   token: string;
 }
+
+export interface AnswerClaim {
+  claim: string;
+  quote: string;
+  passage_id: string;
+  section_index: number;
+  section_href: string;
+  uri: string;
+  https_uri: string | null;
+}
+
+export interface AnswerRefusal {
+  reason: "no_evidence" | "insufficient_evidence" | "outside_scope" | "unclear_question";
+  message: string;
+}
+
+export interface GroundedAnswer {
+  book_id: string;
+  question: string;
+  through_section: number | null;
+  claims: AnswerClaim[];
+  refusal: AnswerRefusal | null;
+}

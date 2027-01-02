@@ -16,6 +16,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/controls.css";
 import "./styles/auth.css";
+import "./styles/assistant.css";
 import "./styles/overlays.css";
 import "./styles/shell.css";
 import "./styles/sidebar.css";

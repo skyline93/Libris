@@ -24,11 +24,14 @@ interface ReaderChromeProps {
   fullscreenSupported: boolean;
   tocOpen: boolean;
   notesOpen: boolean;
+  assistantOpen: boolean;
+  assistantAvailable: boolean;
   theme: { bg: string; fg: string; link: string };
   onToggleBookmark: () => void;
   onTogglePin: () => void;
   onToggleToc: () => void;
   onToggleNotes: () => void;
+  onToggleAssistant: () => void;
   onToggleFullscreen: () => void;
   onPreviousPage: () => void;
   onNextPage: () => void;
@@ -56,11 +59,14 @@ export function ReaderChrome({
   fullscreenSupported,
   tocOpen,
   notesOpen,
+  assistantOpen,
+  assistantAvailable,
   theme,
   onToggleBookmark,
   onTogglePin,
   onToggleToc,
   onToggleNotes,
+  onToggleAssistant,
   onToggleFullscreen,
   onPreviousPage,
   onNextPage,
@@ -129,6 +135,15 @@ export function ReaderChrome({
                   sideOffset={8}
                   collisionPadding={12}
                 >
+                  {assistantAvailable && (
+                    <DropdownMenu.Item className="ui-menu__item" onSelect={onToggleAssistant}>
+                      <Icon name="assistant" size={16} />
+                      {t("assistant.title")}
+                      {assistantOpen && (
+                        <span className="reader-menu__state">{t("reader.openState")}</span>
+                      )}
+                    </DropdownMenu.Item>
+                  )}
                   <DropdownMenu.Item className="ui-menu__item" onSelect={onToggleToc}>
                     <Icon name="toc" size={16} />
                     {t("reader.contents")}

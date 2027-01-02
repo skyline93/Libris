@@ -11,6 +11,7 @@ import type {
   ClientConfig,
   Collection,
   CreatedApiToken,
+  GroundedAnswer,
   Health,
   Progress,
   ProgressUpdate,
@@ -101,6 +102,59 @@ async function send(
       error?.error.message ?? response.statusText,
     );
   }
+}
+
+/** Ask the assistant and wait for the final answer event. */
+export async function askAssistant(bookId: string, question: string): Promise<GroundedAnswer> {
+  const response = await fetch("/api/ai/chat", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+      "X-Libris-Api": API_VERSION,
+      "X-Libris-Request": "1",
+    },
+    body: JSON.stringify({ book_id: bookId, question }),
+  });
+  if (!response.ok) {
+    if (response.status === 401) {
+      notifyUnauthorized("/api/ai/chat");
+    }
+    const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    throw new ApiError(
+      response.status,
+      body?.error.code ?? "http_error",
+      body?.error.message ?? response.statusText,
+    );
+  }
+  const body = await response.text();
+  const answer = ssePayload(body, "answer");
+  if (answer) {
+    return JSON.parse(answer) as GroundedAnswer;
+  }
+  const error = ssePayload(body, "error");
+  if (error) {
+    const parsed = JSON.parse(error) as { code?: string; message?: string };
+    throw new ApiError(
+      502,
+      parsed.code ?? "model_error",
+      parsed.message ?? "The assistant failed.",
+    );
+  }
+  throw new ApiError(502, "empty_stream", "The assistant sent no answer.");
+}
+
+function ssePayload(body: string, wanted: string): string | null {
+  let event = "";
+  for (const line of body.split("\n")) {
+    if (line.startsWith("event:")) {
+      event = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:") && event === wanted) {
+      return line.slice("data:".length).trim();
+    }
+  }
+  return null;
 }
 
 export const api = {

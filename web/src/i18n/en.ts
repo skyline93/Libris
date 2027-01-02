@@ -350,4 +350,16 @@ export default {
   "auth.tokenCreateFailed": "Couldn’t create the token.",
   "auth.tokenRevoked": "Revoked",
   "auth.revoke": "Revoke",
+  "assistant.title": "Assistant",
+  "assistant.empty": "Ask about what you have read so far. Answers cite the book.",
+  "assistant.placeholder": "Ask about this book…",
+  "assistant.ask": "Ask",
+  "assistant.thinking": "Looking through the book…",
+  "assistant.unavailable": "The assistant is unavailable right now.",
+  "assistant.section": "Section {{number}}",
+  "assistant.refusal.no_evidence": "The book does not contain evidence that answers this question.",
+  "assistant.refusal.insufficient_evidence":
+    "The evidence found is not enough to answer this question.",
+  "assistant.refusal.outside_scope": "The answer lies beyond your current reading position.",
+  "assistant.refusal.unclear_question": "Ask a more specific question about the book.",
 } as const;
