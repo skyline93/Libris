@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { BookSummary } from "../api/client";
 import { Icon } from "../components/Icon";
+import { ensureBookFile } from "../store/bookFiles";
 import { useIsPinned } from "../store/pins";
 import { BookCover } from "./BookCover";
 import { BookMenu } from "./BookMenu";
@@ -20,6 +21,8 @@ export function BookCard({ book }: BookCardProps) {
           to={`/books/${book.id}`}
           className="book__cover"
           aria-label={t("library.openBook", { title: book.title })}
+          onPointerEnter={() => void ensureBookFile(book.id)}
+          onPointerDown={() => void ensureBookFile(book.id)}
         >
           <BookCover book={book} />
         </Link>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router";
 import { useBooks } from "../api/queries";
+import { pruneBookFiles } from "../store/bookFiles";
 import { reconcilePins } from "../store/pins";
 import { Sidebar } from "./Sidebar";
 import { Toast } from "./Toast";
@@ -16,11 +17,13 @@ export function Shell() {
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
   const allBooks = useBooks({});
 
-  // Pins for books removed on another device are dropped once the library
-  // refreshes from the server.
+  // Pins and local copies for books removed on another device are dropped
+  // once the library refreshes from the server.
   useEffect(() => {
     if (allBooks.data) {
-      void reconcilePins(allBooks.data.map((book) => book.id));
+      const ids = allBooks.data.map((book) => book.id);
+      void reconcilePins(ids);
+      void pruneBookFiles(ids);
     }
   }, [allBooks.data]);
 

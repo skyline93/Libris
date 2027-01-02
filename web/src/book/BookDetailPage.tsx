@@ -4,6 +4,7 @@ import { useBook, useProgress } from "../api/queries";
 import { PinToggle } from "../components/PinToggle";
 import { formatBytes, formatDate, formatPublished, languageName } from "../lib/format";
 import { BookCover } from "../library/BookCover";
+import { ensureBookFile } from "../store/bookFiles";
 
 export function BookDetailPage() {
   const { t } = useTranslation();
@@ -57,7 +58,12 @@ export function BookDetailPage() {
           )}
 
           <div className="detail__actions">
-            <Link className="button button--primary" to={`/books/${data.id}/read`}>
+            <Link
+              className="button button--primary"
+              to={`/books/${data.id}/read`}
+              onPointerEnter={() => void ensureBookFile(data.id)}
+              onPointerDown={() => void ensureBookFile(data.id)}
+            >
               {started ? t("detail.continue") : t("detail.read")}
             </Link>
             <PinToggle book={data} />
