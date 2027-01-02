@@ -50,6 +50,12 @@ pub struct Options {
     pub limit: Option<usize>,
     /// Where answers come from.
     pub source: Source,
+    /// Chat model the upstream is asked for.
+    pub chat_model: Option<String>,
+    /// Embedding model the upstream is asked for.
+    pub embed_model: Option<String>,
+    /// Build the knowledge layer of the book before the questions are asked.
+    pub knowledge: bool,
 }
 
 /// One question, its answer and its grade.
@@ -98,13 +104,19 @@ pub async fn run(options: &Options) -> Result<(), String> {
     let binary = server::find_binary()
         .ok_or_else(|| "no libris-server binary; build it or set LIBRIS_SERVER_BIN".to_owned())?;
 
-    let endpoint = Endpoint::start(&options.source).await?;
-    let managed = server::spawn(&binary, &endpoint.llm_base, SECRET).await?;
-    let client = Client::new(&managed.base);
-    let cookie = client.login(SECRET).await?;
-    let token = client.create_token(&cookie).await?;
-    let client = client.with_token(&token);
-    let book = client.ensure_book(book_bytes).await?;
+    let endpoint = Endpoint::start(
+        &options.source,
+        options.chat_model.clone(),
+        options.embed_model.clone(),
+    )
+    .await?;
+    let (chat_model, embed_model) = endpoint.server_models();
+    let managed =
+        server::spawn(&binary, &endpoint.llm_base, SECRET, chat_model, embed_model).await?;
+    let (client, token, book) = prepare(&managed, book_bytes).await?;
+    if options.knowledge {
+        server::build_knowledge(&binary, &managed.base, &token, &book).await?;
+    }
 
     let mut records = Vec::new();
     for (index, question) in questions.iter().enumerate() {
@@ -177,7 +189,25 @@ pub async fn run(options: &Options) -> Result<(), String> {
     }
 }
 
-const SECRET: &str = "libris-eval";
+/// The secret the harness starts its server with.
+pub const SECRET: &str = "libris-eval";
+
+/// Sign in to the server and import the book under test.
+///
+/// # Errors
+///
+/// Returns a message when the sign-in or the import fails.
+async fn prepare(
+    managed: &server::Managed,
+    book_bytes: Vec<u8>,
+) -> Result<(Client, String, String), String> {
+    let client = Client::new(&managed.base);
+    let cookie = client.login(SECRET).await?;
+    let token = client.create_token(&cookie).await?;
+    let client = client.with_token(&token);
+    let book = client.ensure_book(book_bytes).await?;
+    Ok((client, token, book))
+}
 
 #[allow(clippy::too_many_arguments)]
 async fn ask(

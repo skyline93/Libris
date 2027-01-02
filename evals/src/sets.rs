@@ -17,9 +17,14 @@ use crate::fixture::{self, Fixture};
 pub use checks::{contains_folded, normalize};
 use checks::{evidence_problems, spoiler_problems};
 
-/// The four sets and how many questions each should eventually hold.
-pub const TARGETS: [(&str, usize); 4] =
-    [("dev", 60), ("heldout", 24), ("spoiler", 18), ("mixed", 24)];
+/// The sets and how many questions each should eventually hold.
+pub const TARGETS: [(&str, usize); 5] = [
+    ("dev", 60),
+    ("heldout", 24),
+    ("spoiler", 18),
+    ("mixed", 24),
+    ("knowledge", 12),
+];
 
 /// What a question is trying to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -11,6 +11,7 @@ pub mod endpoint;
 pub mod fixture;
 pub mod grade;
 pub mod packet;
+pub mod pipeline;
 pub mod report;
 pub mod run;
 pub mod scripted;

@@ -116,6 +116,6 @@ async fn a_position_outside_the_book_is_caught() {
 #[test]
 fn the_committed_sets_are_readable() {
     let all = sets::read_all().expect("sets");
-    assert_eq!(all.len(), 4);
+    assert_eq!(all.len(), sets::TARGETS.len());
     assert!(all.iter().all(|(_, questions)| !questions.is_empty()));
 }
