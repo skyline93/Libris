@@ -27,7 +27,24 @@ import "./styles/reader-panels.css";
 import "./styles/reader-selection.css";
 import "./styles/offline.css";
 
-registerSW({ immediate: true });
+registerSW({
+  immediate: true,
+  // The client is rebuilt outside the browser, so check for a new service
+  // worker whenever the app comes back into view instead of waiting for the
+  // browser's own update schedule.
+  onRegisteredSW(_url, registration) {
+    if (!registration) {
+      return;
+    }
+    const check = () => {
+      if (document.visibilityState === "visible") {
+        void registration.update();
+      }
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+  },
+});
 void syncClock();
 void loadPins();
 requestPersistentStorage();
