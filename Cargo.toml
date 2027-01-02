@@ -35,5 +35,7 @@ missing_panics_doc = "allow"
 [profile.release]
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# Unwind instead of aborting: a panic in one request or in one book's
+# background indexing must not take the whole server down with it.
+panic = "unwind"
 strip = true

@@ -243,7 +243,11 @@ fn snippet(raw: &str, terms: &[String]) -> String {
     out
 }
 
-fn floor_boundary(text: &str, mut index: usize) -> usize {
+/// Largest char boundary of `text` that is not past `index`.
+///
+/// Slicing a string at a byte offset that falls inside a character panics;
+/// every offset that comes from a byte limit must pass through here first.
+pub(crate) fn floor_boundary(text: &str, mut index: usize) -> usize {
     while index > 0 && !text.is_char_boundary(index) {
         index -= 1;
     }
