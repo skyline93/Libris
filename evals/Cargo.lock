@@ -890,7 +890,9 @@ dependencies = [
 name = "libris-eval"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "libris-server",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",

@@ -12,12 +12,14 @@ publish = false
 [workspace]
 
 [dependencies]
+axum = "0.8"
 libris-server = { path = "../server" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "http2", "rustls-tls-native-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"
-tokio = { version = "1", features = ["fs", "macros", "process", "rt-multi-thread"] }
+tokio = { version = "1", features = ["fs", "macros", "net", "process", "rt-multi-thread", "time"] }
 
 [lints.rust]
 unsafe_code = "forbid"

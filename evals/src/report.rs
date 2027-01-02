@@ -62,8 +62,20 @@ pub struct Manifest {
     pub sets_hash: String,
     /// Whether the run used the heldout set.
     pub heldout: bool,
-    /// Endpoint description; never a key.
+    /// Where answers came from; never a key.
     pub endpoint: String,
+    /// Chat model, when one was used.
+    pub chat_model: Option<String>,
+    /// Embedding model, when one was used.
+    pub embed_model: Option<String>,
+    /// Hash over the prompts that were replayed or sent.
+    pub prompt_hash: Option<String>,
+    /// Knowledge-base version; zero until the knowledge layer exists.
+    pub kb_version: i64,
+    /// Cassette file, when answers were replayed or recorded.
+    pub cassette: Option<String>,
+    /// Prompts or texts that were not in the cassette.
+    pub cassette_misses: usize,
 }
 
 /// Build the manifest for the committed sets.
@@ -90,6 +102,12 @@ pub fn manifest(heldout: bool, endpoint: &str) -> Result<Manifest, String> {
         sets_hash: hex(&all.finalize()),
         heldout,
         endpoint: endpoint.to_owned(),
+        chat_model: None,
+        embed_model: None,
+        prompt_hash: None,
+        kb_version: 0,
+        cassette: None,
+        cassette_misses: 0,
     })
 }
 
