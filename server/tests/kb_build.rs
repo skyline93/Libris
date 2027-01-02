@@ -321,6 +321,12 @@ impl Provider for StoryScripted {
         request: &'a GenerateRequest,
     ) -> BoxFuture<'a, Result<Generated, LlmError>> {
         Box::pin(async move {
+            let system = request
+                .messages
+                .iter()
+                .find(|message| message.role == "system")
+                .map(|message| message.content.clone())
+                .unwrap_or_default();
             let user = request
                 .messages
                 .iter()
@@ -328,26 +334,46 @@ impl Provider for StoryScripted {
                 .find(|message| message.role == "user")
                 .map(|message| message.content.clone())
                 .unwrap_or_default();
-            let text = if user.starts_with("Chapter ") || user.starts_with("Entity:") {
-                let (id, quote) = first_passage(&user);
-                if user.starts_with("Chapter ") {
-                    json!({
-                        "beats": [{"text": "An event happens.", "passage_id": id, "quote": quote}],
-                        "summary": "The chapter moves the story on."
-                    })
-                    .to_string()
-                } else {
-                    json!({
-                        "bullets": [{"text": "A fact about the person.", "passage_id": id, "quote": quote}]
-                    })
-                    .to_string()
-                }
-            } else {
+            let text = if system.contains("You extract a knowledge graph") {
                 self.extraction
                     .lock()
                     .expect("lock")
                     .pop_front()
                     .unwrap_or_else(|| "{}".to_owned())
+            } else if system.contains("You map one chapter") {
+                let (id, quote) = first_passage(&user);
+                json!({
+                    "beats": [{"text": "An event happens.", "passage_id": id, "quote": quote}],
+                    "summary": "The chapter moves the story on."
+                })
+                .to_string()
+            } else if system.contains("You write a character file") {
+                let (id, quote) = first_passage(&user);
+                json!({
+                    "bullets": [{"text": "A fact about the person.", "passage_id": id, "quote": quote}]
+                })
+                .to_string()
+            } else if system.contains("Choose at most one graph query") {
+                let id = user
+                    .split("Entities:\n")
+                    .nth(1)
+                    .and_then(|rest| rest.split(' ').next())
+                    .unwrap_or_default();
+                json!({ "template": "neighbours", "entity": id, "limit": 8 }).to_string()
+            } else if system.contains("You answer questions about one book") {
+                let (id, quote) = first_passage(&user);
+                json!({
+                    "refused": false,
+                    "reason": null,
+                    "claims": [{
+                        "passage_id": id,
+                        "quote": quote,
+                        "claim": "The passage says something about the question."
+                    }]
+                })
+                .to_string()
+            } else {
+                json!({ "results": [{ "index": 0, "supported": true }] }).to_string()
             };
             Ok(Generated {
                 text,
@@ -483,4 +509,37 @@ async fn visible_story_context_stops_at_the_reader_position() {
     assert!(context.passages.is_empty());
 
     assert_eq!(graph.entities(&visible).expect("entities").len(), 2);
+}
+
+#[tokio::test]
+async fn a_question_uses_the_graph_when_it_names_an_entity() {
+    use libris_server::assistant::AskRequest;
+    use libris_server::assistant::grounded;
+    let dir = TempDir::new().expect("tempdir");
+    let state = story_state(&dir, &extraction_reply());
+    let book = book(&state).await;
+    let report = kb::build(&state, &book, &BuildOptions::default())
+        .await
+        .expect("build");
+    libris_server::kb::storymap::generate(&state, &book, KbVersion(report.version))
+        .await
+        .expect("map");
+
+    let answer = grounded::answer(
+        &state,
+        AskRequest {
+            book_id: book.clone(),
+            question: "Who is Old Tam, and what does he guard?".to_owned(),
+            selection: None,
+        },
+    )
+    .await
+    .expect("answer");
+    assert!(answer.refusal.is_none(), "{:?}", answer.refusal);
+    assert_eq!(answer.claims.len(), 1);
+    assert_eq!(answer.claims[0].section_index, 0);
+    assert!(
+        answer.claims[0].uri.starts_with("libris://b/"),
+        "a graph contribution still cites a passage"
+    );
 }
