@@ -9,6 +9,9 @@ pub mod build;
 pub mod extract;
 pub mod jobs;
 pub mod resolve;
+pub mod storymap;
 
 pub use build::{BuildOptions, BuildReport, Estimate, build, estimate};
 pub use resolve::Resolver;
+pub use storymap::generate as generate_story_map;
+pub use storymap::{Beat, ChapterMap, EntityCardText, MapReport};

@@ -177,6 +177,9 @@ pub trait Provider: Send + Sync {
 
     /// Name of the embedding model, used as the vector-cache key.
     fn embedding_model(&self) -> &str;
+
+    /// Name of the chat model used for a role.
+    fn model_name(&self, role: ModelRole) -> &str;
 }
 
 /// A provider plus the budget ledger it reports to.
@@ -214,6 +217,12 @@ impl Llm {
         let generated = self.provider.generate(&request).await?;
         self.record(&generated.model, &stage, &generated.usage);
         Ok(generated)
+    }
+
+    /// Name of the chat model configured for a role.
+    #[must_use]
+    pub fn model(&self, role: ModelRole) -> &str {
+        self.provider.model_name(role)
     }
 
     /// Name of the embedding model in use.

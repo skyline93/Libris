@@ -231,6 +231,17 @@ fn names(graph: &dyn Graph) {
             .collect::<Vec<_>>()
     };
     assert_eq!(named(&["old tam", "Captain Voss"], 2), vec!["mira", "tam"]);
+
+    let listed = |cap: i64| {
+        graph
+            .entities(&scope(cap))
+            .expect("entities")
+            .into_iter()
+            .map(|entity| entity.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed(0), vec!["halcyon", "light", "mira", "tam"]);
+    assert_eq!(listed(2), vec!["anselm", "halcyon", "light", "mira", "tam"]);
     assert_eq!(named(&["anselm reid"], 0), Vec::<EntityId>::new());
     assert_eq!(named(&["the cutter"], 0), vec!["halcyon"]);
 }

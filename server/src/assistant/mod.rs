@@ -11,6 +11,7 @@ pub mod fusion;
 pub mod grounded;
 pub mod retrieval;
 pub mod selection;
+pub mod story;
 pub mod vectors;
 
 pub use answer::{AskRequest, GroundedAnswer, RefusalReason, Selection};

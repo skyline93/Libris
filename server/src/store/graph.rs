@@ -107,6 +107,14 @@ pub trait Graph: Send + Sync {
     /// Returns an error when the snapshot cannot be read.
     fn entities_named(&self, names: &[String], scope: &Scope) -> Result<Vec<EntityRef>>;
 
+    /// Every entity with at least one visible mention or relation, ordered by
+    /// id, within the scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the snapshot cannot be read.
+    fn entities(&self, scope: &Scope) -> Result<Vec<EntityRef>>;
+
     /// What the graph knows about one entity, within the scope.
     ///
     /// # Errors

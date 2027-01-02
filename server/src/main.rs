@@ -12,6 +12,7 @@ async fn main() -> Result<()> {
     match args.get(1).map(String::as_str) {
         Some("ask") => return libris_server::cli::ask(&args[2..]).await,
         Some("process") => return libris_server::cli::process(&args[2..]).await,
+        Some("storymap") => return libris_server::cli::storymap(&args[2..]).await,
         _ => {}
     }
 

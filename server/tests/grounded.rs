@@ -62,6 +62,10 @@ impl Provider for Scripted {
     fn embedding_model(&self) -> &str {
         &self.embed_model
     }
+
+    fn model_name(&self, _role: libris_server::llm::ModelRole) -> &'static str {
+        "scripted"
+    }
 }
 
 async fn book_with_state(dir: &TempDir) -> (AppState, String) {

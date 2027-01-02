@@ -139,6 +139,22 @@ impl Graph for MemoryGraph {
         Ok(found)
     }
 
+    fn entities(&self, scope: &Scope) -> Result<Vec<EntityRef>> {
+        let data = self.data.read().expect("graph lock");
+        let mut found = data
+            .entities
+            .iter()
+            .filter(|entity| self.knows(&data, &entity.id, scope))
+            .map(|entity| EntityRef {
+                id: entity.id.clone(),
+                name: entity.name.clone(),
+                kind: entity.kind.clone(),
+            })
+            .collect::<Vec<_>>();
+        found.sort_by(|left, right| left.id.cmp(&right.id));
+        Ok(found)
+    }
+
     fn entity(&self, id: &EntityId, scope: &Scope) -> Result<Option<EntityCard>> {
         let data = self.data.read().expect("graph lock");
         let Some(entity) = data.entities.iter().find(|entity| entity.id == *id) else {

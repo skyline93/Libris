@@ -75,6 +75,10 @@ const MIGRATIONS: &[Migration] = &[
         id: "m103_jobs",
         sql: m103_jobs(),
     },
+    Migration {
+        id: "m104_story_map",
+        sql: m104_story_map(),
+    },
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -204,6 +208,33 @@ const fn m103_jobs() -> &'static str {
        UNIQUE (book_id, kind, unit, kb_version)
      );
      CREATE INDEX jobs_state ON jobs(book_id, kb_version, state);"
+}
+
+/// Chapter maps and entity cards, keyed by knowledge-base version (AI range).
+///
+/// Derived text, rebuilt with the snapshot. Every bullet inside carries its
+/// own passage id and quote, so a read can filter by the reader's position.
+const fn m104_story_map() -> &'static str {
+    "CREATE TABLE chapter_maps (
+       book_id       TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+       kb_version    INTEGER NOT NULL,
+       section_index INTEGER NOT NULL,
+       map           TEXT NOT NULL,
+       model         TEXT NOT NULL,
+       prompt_hash   TEXT NOT NULL,
+       created_at    INTEGER NOT NULL,
+       PRIMARY KEY (book_id, kb_version, section_index)
+     );
+     CREATE TABLE entity_cards (
+       book_id     TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+       kb_version  INTEGER NOT NULL,
+       entity_id   TEXT NOT NULL,
+       card        TEXT NOT NULL,
+       model       TEXT NOT NULL,
+       prompt_hash TEXT NOT NULL,
+       created_at  INTEGER NOT NULL,
+       PRIMARY KEY (book_id, kb_version, entity_id)
+     );"
 }
 
 /// Append-only record of user-visible writes.

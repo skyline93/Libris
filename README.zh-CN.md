@@ -70,7 +70,10 @@ cargo run --release
 libris process --book <book-id> --estimate          # 预计调用数与 token
 libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token>
 libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token> --force
+libris storymap --book <book-id> --base-url http://127.0.0.1:8080 --token <token>
 ```
+
+`libris storymap` 为活动版本生成章节地图与人物档案；助手只把其中的段落当上下文，不当证据。
 
 构建写入 `data/kb/<book>/<version>/`，快照完整后才会切换活动版本；在此之前旧版本继续服务。令牌需要 `ai` 权限。
 

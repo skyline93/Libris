@@ -221,6 +221,10 @@ impl Provider for OpenAiCompat {
     fn embedding_model(&self) -> &str {
         &self.config.embed_model
     }
+
+    fn model_name(&self, role: super::ModelRole) -> &str {
+        self.config.model(role)
+    }
 }
 
 #[derive(Debug, Deserialize)]
