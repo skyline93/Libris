@@ -1,5 +1,28 @@
 /** foliate-js ships plain ES modules without type declarations. */
 declare module "foliate-js/view.js";
+declare module "foliate-js/epub.js" {
+  export class EPUB {
+    constructor(loader: unknown);
+    init(options?: { snapshot?: string | null; takeSnapshot?: boolean }): Promise<this>;
+    snapshot?: string;
+    metadata?: { title?: string | Record<string, string> };
+    sections: {
+      id: string;
+      cfi: string;
+      linear?: string;
+      size: number;
+      pageSpread?: string;
+    }[];
+    toc?: { href: string; label?: unknown; subitems?: unknown[] }[];
+    pageList?: unknown;
+    landmarks?: unknown;
+    rendition?: unknown;
+    media?: unknown;
+    dir?: string;
+    resolveCFI(cfi: string): { index: number };
+    resolveHref(href: string): { index: number } | null;
+  }
+}
 declare module "foliate-js/overlayer.js" {
   export class Overlayer {
     element: SVGElement;

@@ -76,13 +76,13 @@ const fetchFile = async url => {
     return new File([await res.blob()], new URL(res.url).pathname)
 }
 
-export const makeBook = async file => {
+export const makeBook = async (file, options) => {
     if (typeof file === 'string') file = await fetchFile(file)
     let book
     if (file.isDirectory) {
         const loader = await makeDirectoryLoader(file)
         const { EPUB } = await import('./epub.js')
-        book = await new EPUB(loader).init()
+        book = await new EPUB(loader).init(options)
     }
     else if (!file.size) throw new NotFoundError('File not found')
     else if (await isZip(file)) {
@@ -100,7 +100,7 @@ export const makeBook = async file => {
         }
         else {
             const { EPUB } = await import('./epub.js')
-            book = await new EPUB(loader).init()
+            book = await new EPUB(loader).init(options)
         }
     }
     else if (await isPDF(file)) {
@@ -230,10 +230,10 @@ export class View extends HTMLElement {
             this.renderer.goTo(resolved)
         })
     }
-    async open(book) {
+    async open(book, options) {
         if (typeof book === 'string'
         || typeof book.arrayBuffer === 'function'
-        || book.isDirectory) book = await makeBook(book)
+        || book.isDirectory) book = await makeBook(book, options)
         this.book = book
         this.language = languageInfo(book.metadata?.language)
 

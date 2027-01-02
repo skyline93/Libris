@@ -23,6 +23,9 @@ const MIME = {
     JS: /\/(x-)?(javascript|ecmascript)/,
 }
 
+// Bump when the snapshot shape, or anything the parse records, changes.
+const SNAPSHOT_VERSION = 1
+
 // https://www.w3.org/TR/epub-33/#sec-reserved-prefixes
 const PREFIX = {
     a11y: 'http://www.idpf.org/epub/vocab/package/a11y/#',
@@ -599,6 +602,7 @@ const deobfuscators = (sha1 = WebCryptoSHA1) => ({
 class Encryption {
     #uris = new Map()
     #decoders = new Map()
+    #keys = new Map()
     #algorithms
     constructor(algorithms) {
         this.#algorithms = algorithms
@@ -620,6 +624,7 @@ class Encryption {
                     continue
                 }
                 const key = await algo.key(opf)
+                this.#keys.set(algorithm, key)
                 this.#decoders.set(algorithm, blob => algo.decode(key, blob))
             }
             this.#uris.set(uri, algorithm)
@@ -627,6 +632,28 @@ class Encryption {
     }
     getDecoder(uri) {
         return this.#decoders.get(this.#uris.get(uri)) ?? (x => x)
+    }
+    // Keep the obfuscation table so a snapshot can decode the same resources
+    // without the package document that derived the keys.
+    snapshot() {
+        return {
+            uris: Array.from(this.#uris),
+            keys: Array.from(this.#keys, ([algorithm, key]) =>
+                [algorithm, Array.from(key)]),
+        }
+    }
+    restore(snapshot) {
+        if (!snapshot) return
+        for (const [uri, algorithm] of snapshot.uris ?? []) {
+            this.#uris.set(uri, algorithm)
+        }
+        for (const [algorithm, bytes] of snapshot.keys ?? []) {
+            const algo = this.#algorithms[algorithm]
+            if (!algo) continue
+            const key = Uint8Array.from(bytes)
+            this.#keys.set(algorithm, key)
+            this.#decoders.set(algorithm, blob => algo.decode(key, blob))
+        }
     }
 }
 
@@ -685,9 +712,37 @@ class Resources {
     getItemByProperty(prop) {
         return this.manifest.find(item => item.properties?.includes(prop))
     }
+    // Rebuild the derived package data without the package document. The
+    // spine CFIs recorded by the first parse are enough to resolve a location
+    // to its section.
+    static fromSnapshot({
+        manifest = [], spine = [], pageProgressionDirection,
+        navPath, ncxPath, guide, cover, cfis = [],
+    } = {}) {
+        const resources = Object.create(Resources.prototype)
+        resources.opf = null
+        resources.manifest = manifest
+        resources.manifestById = new Map(manifest.map(item => [item.id, item]))
+        resources.spine = spine
+        resources.pageProgressionDirection = pageProgressionDirection
+        resources.navPath = navPath
+        resources.ncxPath = ncxPath
+        resources.guide = guide
+        resources.cover = cover ? resources.getItemByHref(cover) : undefined
+        resources.cfis = cfis
+        return resources
+    }
     resolveCFI(cfi) {
         const parts = CFI.parse(cfi)
         const top = (parts.parent ?? parts).shift()
+        const anchor = doc => CFI.toRange(doc, parts)
+        if (!this.opf) {
+            const spineIndex = top?.at(-1)?.index
+            const index = spineIndex == null ? -1
+                : this.cfis.findIndex(base =>
+                    CFI.parse(base)[0].at(-1)?.index === spineIndex)
+            return { index, anchor }
+        }
         let $itemref = CFI.toElement(this.opf, top)
         // make sure it's an idref; if not, try again without the ID assertion
         // mainly because Epub.js used to generate wrong ID assertions
@@ -698,7 +753,6 @@ class Resources {
         }
         const idref = $itemref?.getAttribute('idref')
         const index = this.spine.findIndex(item => item.idref === idref)
-        const anchor = doc => CFI.toRange(doc, parts)
         return { index, anchor }
     }
 }
@@ -948,7 +1002,14 @@ export class EPUB {
 ${doc.querySelector('parsererror').innerText}`)
         return doc
     }
-    async init() {
+    async init(options = {}) {
+        if (options.snapshot) {
+            try {
+                return this.#restore(options.snapshot)
+            } catch (e) {
+                console.warn('Invalid EPUB snapshot; parsing the book again', e)
+            }
+        }
         const $container = await this.#loadXML('META-INF/container.xml')
         if (!$container) throw new Error('Failed to load container file')
 
@@ -976,27 +1037,7 @@ ${doc.querySelector('parsererror').innerText}`)
             resources: this.resources,
         })
         this.transformTarget = this.#loader.eventTarget
-        this.sections = this.resources.spine.map((spineItem, index) => {
-            const { idref, linear, properties = [] } = spineItem
-            const item = this.resources.getItemByID(idref)
-            if (!item) {
-                console.warn(`Could not find item with ID "${idref}" in manifest`)
-                return null
-            }
-            return {
-                id: item.href,
-                load: () => this.#loader.loadItem(item),
-                unload: () => this.#loader.unloadItem(item),
-                createDocument: () => this.loadDocument(item),
-                size: this.getSize(item.href),
-                cfi: this.resources.cfis[index],
-                linear,
-                pageSpread: getPageSpread(properties),
-                resolveHref: href => resolveURL(href, item.href),
-                mediaOverlay: item.mediaOverlay
-                    ? this.resources.getItemByID(item.mediaOverlay) : null,
-            }
-        }).filter(s => s)
+        this.sections = this.#createSections()
 
         const { navPath, ncxPath } = this.resources
         if (navPath) try {
@@ -1033,6 +1074,87 @@ ${doc.querySelector('parsererror').innerText}`)
                 .find(section => section.linear !== 'no').pageSpread ??=
                     this.dir === 'rtl' ? 'left' : 'right'
         }
+        if (options.takeSnapshot) this.snapshot = this.#snapshot()
+        return this
+    }
+    #createSections(pageSpreads) {
+        return this.resources.spine.map((spineItem, index) => {
+            const { idref, linear, properties = [] } = spineItem
+            const item = this.resources.getItemByID(idref)
+            if (!item) {
+                console.warn(`Could not find item with ID "${idref}" in manifest`)
+                return null
+            }
+            const cfi = this.resources.cfis[index]
+            return {
+                id: item.href,
+                load: () => this.#loader.loadItem(item),
+                unload: () => this.#loader.unloadItem(item),
+                createDocument: () => this.loadDocument(item),
+                size: this.getSize(item.href),
+                cfi,
+                linear,
+                pageSpread: pageSpreads?.get(cfi) ?? getPageSpread(properties),
+                resolveHref: href => resolveURL(href, item.href),
+                mediaOverlay: item.mediaOverlay
+                    ? this.resources.getItemByID(item.mediaOverlay) : null,
+            }
+        }).filter(s => s)
+    }
+    // What the first open parsed, without the closures that read the file.
+    #snapshot() {
+        const resources = this.resources
+        return JSON.stringify({
+            version: SNAPSHOT_VERSION,
+            resources: {
+                manifest: resources.manifest.map(({
+                    href, id, mediaType, properties, mediaOverlay,
+                }) => ({ href, id, mediaType, properties, mediaOverlay })),
+                spine: resources.spine.map(({ idref, id, linear, properties }) =>
+                    ({ idref, id, linear, properties })),
+                pageProgressionDirection: resources.pageProgressionDirection,
+                navPath: resources.navPath,
+                ncxPath: resources.ncxPath,
+                guide: resources.guide,
+                cover: resources.cover?.href ?? null,
+                cfis: resources.cfis,
+            },
+            sections: this.sections.map(({ cfi, pageSpread }) => ({ cfi, pageSpread })),
+            metadata: this.metadata,
+            rendition: this.rendition,
+            media: this.media,
+            dir: this.dir,
+            toc: this.toc,
+            pageList: this.pageList,
+            landmarks: this.landmarks,
+            encryption: this.#encryption.snapshot(),
+        })
+    }
+    // Rebuild what #snapshot() recorded without reading or parsing the
+    // container, package, navigation or encryption documents again.
+    #restore(snapshot) {
+        const saved = typeof snapshot === 'string' ? JSON.parse(snapshot) : snapshot
+        if (!saved || saved.version !== SNAPSHOT_VERSION)
+            throw new Error('Unsupported EPUB snapshot')
+        this.resources = Resources.fromSnapshot(saved.resources)
+        this.#encryption.restore(saved.encryption)
+        this.#loader = new Loader({
+            loadText: this.loadText,
+            loadBlob: uri => Promise.resolve(this.loadBlob(uri))
+                .then(this.#encryption.getDecoder(uri)),
+            resources: this.resources,
+        })
+        this.transformTarget = this.#loader.eventTarget
+        const pageSpreads = new Map((saved.sections ?? [])
+            .map(({ cfi, pageSpread }) => [cfi, pageSpread]))
+        this.sections = this.#createSections(pageSpreads)
+        this.metadata = saved.metadata
+        this.rendition = saved.rendition
+        this.media = saved.media
+        this.dir = saved.dir
+        this.toc = saved.toc
+        this.pageList = saved.pageList
+        this.landmarks = saved.landmarks
         return this
     }
     async loadDocument(item) {

@@ -18,5 +18,11 @@ with the rest of the code.
 
 ## Local changes
 
-None yet. Record every change made here in this list, with the file it touches
-and why.
+- `epub.js` — `EPUB.init()` accepts `{ snapshot, takeSnapshot }`. A snapshot
+  records the parsed resources, spine, section CFIs, TOC and encryption table,
+  so a later open rebuilds the book without reading or parsing the container,
+  package, navigation or encryption documents again. An unusable snapshot falls
+  back to a normal parse. `Resources.fromSnapshot()` resolves a location to its
+  section from the recorded spine CFIs.
+- `view.js` — `makeBook()` and the view's `open()` pass the open options through
+  to the EPUB loader.
