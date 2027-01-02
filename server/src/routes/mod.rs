@@ -12,7 +12,7 @@ mod stats;
 
 use axum::Router;
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, Method, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
@@ -75,17 +75,38 @@ fn is_foreign_host(host_header: &str, canonical_host: Option<&str>) -> bool {
     !is_loopback_host(&request_host) && request_host != canonical_host
 }
 
-/// Redirect page requests on any alternate hostname to the canonical origin.
+/// Whether the request is a browser navigating to a page.
 ///
-/// API requests are left alone: they carry writes and must keep working while
-/// a client is still moving to the canonical origin, and a cross-origin
-/// redirect of a `fetch` would fail CORS.
+/// Only navigations are redirected. Assets, the service worker and API calls
+/// must stay on the hostname the page was opened on: in particular a service
+/// worker script that is answered with a cross-origin redirect can never
+/// update, which would leave an already-installed client stuck on its cached
+/// shell instead of reaching the new client that performs the redirect.
+fn is_page_navigation(request: &Request) -> bool {
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return false;
+    }
+    if request.headers().contains_key("service-worker") {
+        return false;
+    }
+    request
+        .headers()
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .any(|part| part.trim().starts_with("text/html"))
+        })
+}
+
+/// Redirect page navigations on any alternate hostname to the canonical origin.
 async fn canonical_redirect(
     State(state): State<AppState>,
     request: Request,
     next: Next,
 ) -> Response {
-    if request.uri().path().starts_with("/api/") {
+    if !is_page_navigation(&request) {
         return next.run(request).await;
     }
     let canonical = state.config.canonical_origin.as_deref();
@@ -156,5 +177,35 @@ mod tests {
     #[test]
     fn ignores_hosts_without_a_canonical_origin() {
         assert!(!is_foreign_host("anything.example", None));
+    }
+
+    fn navigation(accept: &str, extra: &[(&str, &str)]) -> Request {
+        let mut builder = Request::builder()
+            .method(Method::GET)
+            .uri("/library")
+            .header(header::ACCEPT, accept);
+        for (name, value) in extra {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(axum::body::Body::empty()).expect("request")
+    }
+
+    #[test]
+    fn redirects_only_browser_navigations() {
+        assert!(is_page_navigation(&navigation(
+            "text/html,application/xhtml+xml",
+            &[]
+        )));
+        assert!(is_page_navigation(&navigation("text/html", &[])));
+    }
+
+    #[test]
+    fn leaves_assets_and_service_workers_alone() {
+        assert!(!is_page_navigation(&navigation("text/css,*/*;q=0.1", &[])));
+        assert!(!is_page_navigation(&navigation(
+            "*/*",
+            &[("Service-Worker", "script")]
+        )));
+        assert!(!is_page_navigation(&navigation("*/*", &[])));
     }
 }
