@@ -215,6 +215,8 @@ export default {
   "reader.fullscreen": "全屏",
   "reader.exitFullscreen": "退出全屏",
   "reader.readingPosition": "阅读位置",
+  "reader.previousPage": "上一页",
+  "reader.nextPage": "下一页",
   "reader.opening": "正在打开…",
   "reader.couldNotOpen": "无法打开这本书。",
   "reader.offlineUnavailable": "这本书无法离线使用。",

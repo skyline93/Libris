@@ -3,6 +3,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const IDLE_MS = 2400;
 const FOCUSED_HOLD_MS = 1200;
 
+/** Keys that turn pages must not wake the chrome: the controls stay hidden. */
+const PAGE_TURN_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+  "Spacebar",
+  "[",
+  "]",
+]);
+
+/** True for the keys that page the book instead of revealing the controls. */
+export function isPageTurnKey(key: string): boolean {
+  return PAGE_TURN_KEYS.has(key);
+}
+
 export interface ReaderChromeState {
   visible: boolean;
   show: () => void;
@@ -12,8 +31,8 @@ export interface ReaderChromeState {
 
 /**
  * Floating reader chrome: hides after a pause, wakes on mouse movement,
- * keyboard input or focus, and can be toggled explicitly by a center tap.
- * Open panels keep it visible.
+ * keyboard input or focus, and can be toggled explicitly by tapping the page.
+ * Open panels keep it visible. Page-turn keys never wake it.
  */
 export function useChromeIdle(blocked: boolean): ReaderChromeState {
   const [visible, setVisible] = useState(true);
@@ -70,7 +89,10 @@ export function useChromeIdle(blocked: boolean): ReaderChromeState {
         setVisible(false);
       }, IDLE_MS);
     };
-    const activity = () => {
+    const activity = (event: Event) => {
+      if (event instanceof KeyboardEvent && isPageTurnKey(event.key)) {
+        return;
+      }
       setVisible(true);
       schedule();
     };

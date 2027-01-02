@@ -11,8 +11,6 @@ import type { SettingsScope } from "./useReaderSettings";
 interface ReaderChromeProps {
   bookId: string;
   backTo?: string | null;
-  title: string;
-  chapter: string;
   visible: boolean;
   fraction: number;
   percent: number;
@@ -32,6 +30,8 @@ interface ReaderChromeProps {
   onToggleToc: () => void;
   onToggleNotes: () => void;
   onToggleFullscreen: () => void;
+  onPreviousPage: () => void;
+  onNextPage: () => void;
   onGoToFraction: (fraction: number) => void;
   onChangeSettings: (patch: Partial<ReaderSettings>) => void;
   onResetSettings: () => void;
@@ -43,8 +43,6 @@ interface ReaderChromeProps {
 export function ReaderChrome({
   bookId,
   backTo,
-  title,
-  chapter,
   visible,
   fraction,
   percent,
@@ -64,6 +62,8 @@ export function ReaderChrome({
   onToggleToc,
   onToggleNotes,
   onToggleFullscreen,
+  onPreviousPage,
+  onNextPage,
   onGoToFraction,
   onChangeSettings,
   onResetSettings,
@@ -208,11 +208,26 @@ export function ReaderChrome({
           </div>
         </div>
 
+        <button
+          type="button"
+          className="reader__float-button reader__page-turn reader__page-turn--prev"
+          aria-label={t("reader.previousPage")}
+          title={t("reader.previousPage")}
+          onClick={onPreviousPage}
+        >
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button
+          type="button"
+          className="reader__float-button reader__page-turn reader__page-turn--next"
+          aria-label={t("reader.nextPage")}
+          title={t("reader.nextPage")}
+          onClick={onNextPage}
+        >
+          <Icon name="chevron-right" size={22} />
+        </button>
+
         <div className="reader__float-bottom">
-          <span className="reader__bottom-label" title={chapter ? `${title} — ${chapter}` : title}>
-            <span className="reader__bottom-book">{title}</span>
-            {chapter && <span className="reader__bottom-chapter">{chapter}</span>}
-          </span>
           <input
             className="reader__slider"
             type="range"
@@ -223,11 +238,15 @@ export function ReaderChrome({
             aria-label={t("reader.readingPosition")}
             onChange={(event) => onGoToFraction(Number(event.target.value))}
           />
-          <span className="reader__percent">{percent}%</span>
+          <span className="reader__percent" aria-hidden="true">
+            {percent}%
+          </span>
         </div>
       </div>
 
-      <div className="reader__progress" style={{ width: `${percent}%` }} aria-hidden="true" />
+      {!visible && (
+        <div className="reader__progress" style={{ width: `${percent}%` }} aria-hidden="true" />
+      )}
     </>
   );
 }

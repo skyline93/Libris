@@ -173,7 +173,7 @@ export function ReaderPage() {
   } = useChromeIdle(overlayOpen);
 
   useEffect(() => {
-    controller.setChromeHandlers({ onCenterTap: toggleChrome, onPageTurned: hideChrome });
+    controller.setChromeHandlers({ onToggleChrome: toggleChrome, onPageTurned: hideChrome });
     return () => controller.setChromeHandlers(null);
   }, [controller, toggleChrome, hideChrome]);
 
@@ -211,8 +211,6 @@ export function ReaderPage() {
       <ReaderChrome
         bookId={id}
         backTo={backTo}
-        title={book.data?.title ?? t("common.loading")}
-        chapter={location.label}
         visible={chromeVisible}
         fraction={location.fraction}
         percent={percent}
@@ -240,6 +238,8 @@ export function ReaderPage() {
           setAppearanceOpen(false);
         }}
         onToggleFullscreen={fullscreen.toggle}
+        onPreviousPage={() => void controller.prev()}
+        onNextPage={() => void controller.next()}
         onGoToFraction={(value) => void controller.goToFraction(value)}
         onChangeSettings={patchSettings}
         onResetSettings={resetSettings}

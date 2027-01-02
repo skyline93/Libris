@@ -1,22 +1,9 @@
-/** Shared page-tap zones for the chapter document and its surrounding stage. */
-
-export type TapZone = "left" | "center" | "right";
-
-export function tapZoneAt(clientX: number): TapZone {
-  const third = window.innerWidth / 3;
-  if (clientX < third) {
-    return "left";
-  }
-  if (clientX > third * 2) {
-    return "right";
-  }
-  return "center";
-}
+/** Taps on the chapter document and on the stage around it. */
 
 const INTERACTIVE = "a, button, input, textarea, select, [contenteditable='true']";
 
 /** Taps in the stage outside the chapter iframe still belong to the page. */
-export function watchHostTaps(host: HTMLElement, onTap: (zone: TapZone) => void): () => void {
+export function watchHostTaps(host: HTMLElement, onTap: () => void): () => void {
   const listener = (event: MouseEvent) => {
     if (event.defaultPrevented) {
       return;
@@ -25,7 +12,7 @@ export function watchHostTaps(host: HTMLElement, onTap: (zone: TapZone) => void)
     if (target instanceof Element && target.closest(INTERACTIVE)) {
       return;
     }
-    onTap(tapZoneAt(event.clientX));
+    onTap();
   };
   host.addEventListener("click", listener);
   return () => host.removeEventListener("click", listener);
