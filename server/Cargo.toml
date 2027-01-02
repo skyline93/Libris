@@ -32,6 +32,14 @@ futures-util = "0.3.34"
 tokio-util = { version = "0.7.20", features = ["io"] }
 jieba-rs = "0.12"
 quick-xml = "0.42"
+# Native knowledge-layer engines. Optional: a build without them uses the
+# memory engines, which need no C++ toolchain and no large dependency tree.
+lbug = { version = "0.24.1", optional = true }
+
+[features]
+default = []
+# Graph snapshots in Ladybug instead of adjacency lists in JSON.
+backend-lbug = ["dep:lbug"]
 
 [lints]
 workspace = true

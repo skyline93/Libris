@@ -541,6 +541,32 @@ async fn the_memory_engines_satisfy_the_contract() {
     assert_eq!(reopened.model().expect("model"), "model-a");
 }
 
+#[cfg(feature = "backend-lbug")]
+#[test]
+fn the_ladybug_engine_satisfies_the_contract() {
+    use libris_server::store::lbug::LbugGraph;
+
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let path = dir.path().join("graph.lbug");
+    let graph = LbugGraph::open(BOOK.to_owned(), &path).expect("open");
+    graph_contract(&graph);
+
+    // The snapshot survives a reopen, and a second handle shares it.
+    graph.write(&batch()).expect("write");
+    drop(graph);
+    let reopened = LbugGraph::open(BOOK.to_owned(), &path).expect("reopen");
+    assert_eq!(reopened.counts().expect("counts"), (5, 7));
+    let card = reopened
+        .entity(&"mira".to_owned(), &scope(2))
+        .expect("entity")
+        .expect("card");
+    assert_eq!(card.entity.aliases, vec!["Captain Voss"]);
+    assert_eq!(card.mentions.len(), 2);
+    assert_eq!(card.edges.len(), 5);
+    let second = LbugGraph::open(BOOK.to_owned(), &path).expect("second handle");
+    assert_eq!(second.counts().expect("counts"), (5, 7));
+}
+
 #[test]
 fn a_graph_query_is_a_template_with_slots() {
     let query: GraphQuery =

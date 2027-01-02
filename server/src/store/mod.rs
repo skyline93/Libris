@@ -11,14 +11,20 @@
 //! contract test runs against it, and a server falls back to it when a native
 //! engine is disabled.
 //!
-//! Native engines are added behind `backend-kuzu` and `backend-lance` and must
-//! pass the same contract tests before they can become a default. They are off
-//! by default because their build cost (a C++ toolchain for Kuzu, a very large
-//! Rust dependency tree for `LanceDB`) is paid by every CI run, not only by
-//! deployments that use them.
+//! Native engines are added behind `backend-lbug` (the graph in `Ladybug`) and
+//! `backend-lance` (the vectors in `LanceDB`) and pass the same contract tests
+//! as `memory`. They are off by default because their build cost (a C++
+//! toolchain for `Ladybug`, a very large Rust dependency tree for `LanceDB`) is
+//! paid by every build that enables them, not only by deployments that use
+//! them. A snapshot names the engine that wrote it by the file it holds, so a
+//! server without a feature still reads snapshots built by `memory` and
+//! degrades to an empty knowledge layer for snapshots it cannot open.
 
 pub mod catalog;
+pub(crate) mod engine;
 pub mod graph;
+#[cfg(feature = "backend-lbug")]
+pub mod lbug;
 pub mod memory;
 pub mod model;
 pub mod scope;
