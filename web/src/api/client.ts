@@ -3,11 +3,14 @@
 import type {
   Annotation,
   ApiErrorBody,
+  ApiToken,
+  AuthStatus,
   BookDetail,
   BookFilters,
   BookSummary,
   ClientConfig,
   Collection,
+  CreatedApiToken,
   Health,
   Progress,
   ProgressUpdate,
@@ -15,6 +18,7 @@ import type {
   ReadingStats,
   ReadingStatus,
   SearchHit,
+  TokenScope,
   UserSettings,
 } from "./types";
 
@@ -32,6 +36,14 @@ export class ApiError extends Error {
   }
 }
 
+/** Broadcast a lost session so the auth gate can send the user to the login page. */
+function notifyUnauthorized(path: string) {
+  if (path.startsWith("/api/auth/")) {
+    return;
+  }
+  window.dispatchEvent(new CustomEvent("libris:unauthorized"));
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
@@ -39,8 +51,11 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     headers.set("X-Libris-Request", "1");
   }
 
-  const response = await fetch(path, { ...init, headers });
+  const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyUnauthorized(path);
+    }
     const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
     throw new ApiError(
       response.status,
@@ -67,9 +82,13 @@ async function send(
   const response = await fetch(path, {
     method,
     headers,
+    credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyUnauthorized(path);
+    }
     const error = (await response.json().catch(() => null)) as ApiErrorBody | null;
     throw new ApiError(
       response.status,
@@ -80,6 +99,34 @@ async function send(
 }
 
 export const api = {
+  authStatus: () => request<AuthStatus>("/api/auth/status"),
+  login: (password: string) =>
+    request<AuthStatus>("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    }),
+  setup: (code: string, password: string) =>
+    request<AuthStatus>("/api/auth/setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, password }),
+    }),
+  logout: () => send("/api/auth/logout", "POST"),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    send("/api/auth/password", "PUT", {
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  tokens: () => request<ApiToken[]>("/api/auth/tokens"),
+  createToken: (name: string, scopes: TokenScope[]) =>
+    request<CreatedApiToken>("/api/auth/tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, scopes }),
+    }),
+  revokeToken: (id: string) => send(`/api/auth/tokens/${id}`, "DELETE"),
+
   config: () => request<ClientConfig>("/api/config"),
   health: () => request<Health>("/api/health"),
 
@@ -142,6 +189,7 @@ export const api = {
   progress: async (id: string): Promise<Progress | null> => {
     const response = await fetch(`/api/books/${id}/progress`, {
       headers: { Accept: "application/json" },
+      credentials: "same-origin",
     });
     if (response.status === 204) {
       return null;
@@ -172,6 +220,7 @@ export const api = {
     fetch(`/api/annotations/${id}`, {
       method: "DELETE",
       headers: { "X-Libris-Request": "1" },
+      credentials: "same-origin",
     }).then((response) => {
       if (!response.ok && response.status !== 404) {
         throw new ApiError(response.status, "delete_failed", response.statusText);

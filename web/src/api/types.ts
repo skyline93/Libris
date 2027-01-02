@@ -146,3 +146,23 @@ export interface CoverBook {
   authors: string[];
   cover_ext: string | null;
 }
+
+export interface AuthStatus {
+  initialized: boolean;
+  authenticated: boolean;
+}
+
+export type TokenScope = "read" | "write" | "ai" | "mcp";
+
+export interface ApiToken {
+  id: string;
+  name: string;
+  scopes: TokenScope[];
+  created_at: number;
+  last_used_at: number | null;
+  revoked_at: number | null;
+}
+
+export interface CreatedApiToken extends ApiToken {
+  token: string;
+}

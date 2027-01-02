@@ -27,3 +27,6 @@
 
 # Local agent skills (installed per machine)
 /.agents/skills/
+
+# Playwright sign-in state
+/web/e2e/.auth/

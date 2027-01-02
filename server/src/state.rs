@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::auth::Auth;
 use crate::config::Config;
 use crate::db::Db;
 
@@ -12,6 +13,8 @@ pub struct AppState {
     pub config: Arc<Config>,
     /// Database handle.
     pub db: Db,
+    /// Single-user authentication state.
+    pub auth: Auth,
 }
 
 impl AppState {
@@ -22,9 +25,11 @@ impl AppState {
     /// Returns an error when the database cannot be opened or migrated.
     pub fn new(config: Config) -> crate::error::Result<Self> {
         let db = Db::open(&config.data_dir.join("libris.db"))?;
+        let auth = Auth::new(db.clone())?;
         Ok(Self {
             config: Arc::new(config),
             db,
+            auth,
         })
     }
 }

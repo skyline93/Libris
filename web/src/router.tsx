@@ -1,4 +1,6 @@
 import { createBrowserRouter, Navigate, useParams, useSearchParams } from "react-router";
+import { AuthGate } from "./auth/AuthGate";
+import { LoginPage } from "./auth/LoginPage";
 import { BookDetailPage } from "./book/BookDetailPage";
 import { Shell } from "./components/Shell";
 import { LibraryPage } from "./library/LibraryPage";
@@ -22,9 +24,14 @@ function LegacyBookRedirect() {
 }
 
 export const router = createBrowserRouter([
+  { path: "/login", element: <LoginPage /> },
   {
     path: "/",
-    element: <Shell />,
+    element: (
+      <AuthGate>
+        <Shell />
+      </AuthGate>
+    ),
     children: [
       { index: true, element: <Navigate to="/library" replace /> },
       { path: "library", element: <LibraryPage /> },

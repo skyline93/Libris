@@ -11,6 +11,15 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: "list",
+  projects: [
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    {
+      name: "chromium",
+      dependencies: ["setup"],
+      testIgnore: /auth\.setup\.ts/,
+      use: { storageState: "e2e/.auth/state.json" },
+    },
+  ],
   use: {
     baseURL,
     locale: "en-US",

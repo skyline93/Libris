@@ -14,6 +14,7 @@ const root = path.resolve(here, "../..");
 const port = process.env.LIBRIS_E2E_PORT ?? "8091";
 const base = `http://127.0.0.1:${port}`;
 const dataDir = await mkdtemp(path.join(tmpdir(), "libris-e2e-"));
+export const E2E_SECRET = process.env.LIBRIS_E2E_PASSWORD ?? "e2e-test-secret";
 
 const candidates = [
   process.env.LIBRIS_SERVER_BIN,
@@ -44,6 +45,7 @@ const child = spawn(binary, [], {
     LIBRIS_DATA_DIR: dataDir,
     LIBRIS_WEB_DIR: path.join(root, "web/dist"),
     LIBRIS_BIND: `127.0.0.1:${port}`,
+    LIBRIS_PASSWORD: E2E_SECRET,
     RUST_LOG: process.env.RUST_LOG ?? "warn",
   },
 });
@@ -85,12 +87,33 @@ async function waitForHealth() {
 
 await waitForHealth();
 
+const login = await fetch(`${base}/api/auth/login`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Libris-Request": "1" },
+  body: JSON.stringify({ password: E2E_SECRET }),
+});
+if (!login.ok) {
+  console.error(`Could not sign in to the e2e server: ${login.status}`);
+  await stop(1);
+}
+const session = (login.headers.getSetCookie?.() ?? [])
+  .map((cookie) => cookie.split(";")[0])
+  .find((cookie) => cookie.startsWith("libris_session="));
+if (!session) {
+  console.error("The e2e server did not set a session cookie");
+  await stop(1);
+}
+
 const fixture = await import("node:fs/promises").then((fs) =>
   fs.readFile(path.join(here, "fixtures/sample.epub")),
 );
 const uploaded = await fetch(`${base}/api/books?filename=sample.epub`, {
   method: "POST",
-  headers: { "Content-Type": "application/epub+zip", "X-Libris-Request": "1" },
+  headers: {
+    "Content-Type": "application/epub+zip",
+    "X-Libris-Request": "1",
+    Cookie: session,
+  },
   body: fixture,
 });
 if (!uploaded.ok) {

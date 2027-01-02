@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useClientConfig, useSettings } from "../api/queries";
+import { AccountSection } from "../auth/AccountSection";
 import { setLocale } from "../i18n";
 import { GoalEditor } from "../reading/GoalEditor";
 import { OfflineStorage } from "./OfflineStorage";
@@ -52,6 +53,8 @@ export function SettingsPage() {
             </div>
           </div>
         </section>
+
+        <AccountSection />
 
         <OfflineStorage />
 
