@@ -53,10 +53,34 @@ impl Resolver {
         id
     }
 
+    /// Point every name and alias of one entity at another entity.
+    ///
+    /// Used by similarity merging: the absorbed id disappears and its names
+    /// resolve to the survivor.
+    pub fn merge(&mut self, name: &str, into: &str) {
+        let Some(from) = self.names.get(&key(name)).cloned() else {
+            return;
+        };
+        if from == into {
+            return;
+        }
+        for value in self.names.values_mut() {
+            if *value == from {
+                into.clone_into(value);
+            }
+        }
+        for value in self.claimed.values_mut() {
+            if *value == from {
+                into.clone_into(value);
+            }
+        }
+    }
+
     /// The id a name resolved to, if it has been seen.
     #[must_use]
     pub fn id_of(&self, name: &str) -> Option<&EntityId> {
-        self.names.get(&key(name))
+        let key = key(name);
+        self.names.get(&key).or_else(|| self.claimed.get(&key))
     }
 
     /// A single entity whose content words contain this name's content words.
@@ -176,6 +200,17 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(first, "entity:j-doe");
         assert_eq!(second, "entity:j-doe-2");
+    }
+
+    #[test]
+    fn merging_rewrites_every_name_of_the_absorbed_entity() {
+        let mut resolver = Resolver::default();
+        let first = resolver.resolve("Mira Voss", &["Captain Voss".to_owned()]);
+        let second = resolver.resolve("M. Voss", &[]);
+        assert_ne!(first, second);
+        resolver.merge("M. Voss", &first);
+        assert_eq!(resolver.id_of("M. Voss").cloned(), Some(first.clone()));
+        assert_eq!(resolver.id_of("Captain Voss").cloned(), Some(first));
     }
 
     #[test]
