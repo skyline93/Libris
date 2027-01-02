@@ -41,7 +41,7 @@ pub async fn config(State(state): State<AppState>) -> Json<ClientConfig> {
         api_version: crate::routes::API_VERSION,
         min_client_version: crate::routes::MIN_CLIENT_VERSION,
         features: Features {
-            ai: false,
+            ai: state.config.features_ai,
             notes: false,
         },
     })

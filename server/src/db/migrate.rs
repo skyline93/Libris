@@ -60,6 +60,10 @@ const MIGRATIONS: &[Migration] = &[
         sql: m006_change_log(),
     },
     Migration {
+        id: "m100_llm_ledger",
+        sql: m100_llm_ledger(),
+    },
+    Migration {
         id: "m101_passage_embeddings",
         sql: m101_passage_embeddings(),
     },
@@ -124,6 +128,22 @@ const fn m005_passages() -> &'static str {
        section_index UNINDEXED,
        tokenize = 'unicode61 remove_diacritics 2'
      );"
+}
+
+/// Model usage ledger (AI migration range 100–199).
+///
+/// One row per completed call. Advisory shape: model, stage and token counts,
+/// never prompt or answer text.
+const fn m100_llm_ledger() -> &'static str {
+    "CREATE TABLE llm_ledger (
+       id            TEXT PRIMARY KEY,
+       model         TEXT NOT NULL,
+       stage         TEXT NOT NULL,
+       input_tokens  INTEGER NOT NULL DEFAULT 0,
+       output_tokens INTEGER NOT NULL DEFAULT 0,
+       created_at    INTEGER NOT NULL
+     );
+     CREATE INDEX llm_ledger_created ON llm_ledger(created_at);"
 }
 
 /// Cached passage vectors (AI migration range 100–199).

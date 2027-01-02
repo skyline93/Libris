@@ -82,6 +82,8 @@ pub fn state(dir: &TempDir) -> AppState {
         web_dir: PathBuf::from("missing"),
         max_upload_mb: 16,
         canonical_origin: None,
+        features_ai: false,
+        llm: None,
     };
     config.data_dir = dir.path().to_path_buf();
     AppState::new(config).expect("state")

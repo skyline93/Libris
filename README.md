@@ -68,6 +68,14 @@ is written to `./data` unless `LIBRIS_DATA_DIR` says otherwise.
 | `LIBRIS_BIND` | `127.0.0.1:8080` | Address the server listens on |
 | `LIBRIS_WEB_DIR` | `./web/dist` | Directory with the built web client |
 | `LIBRIS_CANONICAL_ORIGIN` | (unset) | Origin the browser must use; page navigations on other hostnames redirect to it |
+| `LIBRIS_FEATURES_AI` | (off) | Expose the assistant endpoints; also requires an endpoint below |
+| `LIBRIS_LLM_BASE_URL` | (unset) | OpenAI-compatible endpoint, for example `http://127.0.0.1:11434/v1`; unset keeps AI off |
+| `LIBRIS_LLM_MODEL` | (required with a base URL) | Default model name |
+| `LIBRIS_LLM_MODEL_FAST` / `_MID` / `_STRONG` | default model | Per-role overrides |
+| `LIBRIS_LLM_API_KEY` | (unset) | Bearer key for the endpoint |
+| `LIBRIS_EMBED_BASE_URL` | LLM base URL | Embedding endpoint |
+| `LIBRIS_EMBED_MODEL` | `bge-m3` | Embedding model |
+| `LIBRIS_EMBED_API_KEY` | (unset) | Bearer key for the embedding endpoint |
 | `RUST_LOG` | `info` | Log filter |
 
 For frontend development, run `pnpm --dir web dev`; Vite proxies `/api` to the
