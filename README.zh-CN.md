@@ -64,6 +64,16 @@ cargo run --release
 
 前端开发时运行 `pnpm --dir web dev`，Vite 会把 `/api` 代理到 8080 端口的服务端。
 
+启用助手后，可以让它先读完一本书再回答。在终端对运行中的服务端构建知识层：
+
+```sh
+libris process --book <book-id> --estimate          # 预计调用数与 token
+libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token>
+libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token> --force
+```
+
+构建写入 `data/kb/<book>/<version>/`，快照完整后才会切换活动版本；在此之前旧版本继续服务。令牌需要 `ai` 权限。
+
 ## 部署
 
 仓库包含多阶段 `Dockerfile` 和带 Caddy（自动 HTTPS 与 HTTP/2）的 `docker-compose.yml`：

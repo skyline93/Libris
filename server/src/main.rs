@@ -9,8 +9,10 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = std::env::args().collect::<Vec<_>>();
-    if args.get(1).map(String::as_str) == Some("ask") {
-        return libris_server::cli::ask(&args[2..]).await;
+    match args.get(1).map(String::as_str) {
+        Some("ask") => return libris_server::cli::ask(&args[2..]).await,
+        Some("process") => return libris_server::cli::process(&args[2..]).await,
+        _ => {}
     }
 
     tracing_subscriber::fmt()

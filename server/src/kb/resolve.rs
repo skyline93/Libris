@@ -1,0 +1,158 @@
+//! Deciding which mentions are the same entity.
+//!
+//! Exact names and aliases merge. Two names that differ only in punctuation or
+//! spacing but slug to the same token get distinct ids, because a wrong merge
+//! is worse than a duplicate: a duplicate lowers recall, a wrong merge puts one
+//! character's deeds in another's file.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::store::model::EntityId;
+
+/// Assigns stable ids to names as a book is read.
+#[derive(Debug, Default)]
+pub struct Resolver {
+    /// Lowercased name or alias to the entity that claimed it.
+    claimed: HashMap<String, EntityId>,
+    /// Normalised name to id.
+    names: HashMap<String, EntityId>,
+    /// Ids handed out, to keep new ids unique.
+    taken: HashSet<EntityId>,
+}
+
+impl Resolver {
+    /// Resolve a name that may be new.
+    ///
+    /// An exact name or alias that one entity already claimed resolves to
+    /// that entity. Anything else gets a new id derived from the name.
+    pub fn resolve(&mut self, name: &str, aliases: &[String]) -> EntityId {
+        let keys = std::iter::once(name)
+            .chain(aliases.iter().map(String::as_str))
+            .map(key)
+            .filter(|key| !key.is_empty())
+            .collect::<Vec<_>>();
+        if let Some(id) = keys.iter().find_map(|key| self.claimed.get(key)) {
+            let id = id.clone();
+            for key in keys {
+                self.claim(&key, &id);
+            }
+            self.names.insert(key(name), id.clone());
+            return id;
+        }
+
+        let id = self.fresh(name);
+        for key in keys {
+            self.claim(&key, &id);
+        }
+        self.names.insert(key(name), id.clone());
+        id
+    }
+
+    /// The id a name resolved to, if it has been seen.
+    #[must_use]
+    pub fn id_of(&self, name: &str) -> Option<&EntityId> {
+        self.names.get(&key(name))
+    }
+
+    fn claim(&mut self, key: &str, id: &EntityId) {
+        self.claimed
+            .entry(key.to_owned())
+            .or_insert_with(|| id.clone());
+    }
+
+    fn fresh(&mut self, name: &str) -> EntityId {
+        let base = slug(name);
+        let mut id = format!("entity:{base}");
+        let mut suffix = 2;
+        while !self.taken.insert(id.clone()) {
+            id = format!("entity:{base}-{suffix}");
+            suffix += 1;
+        }
+        id
+    }
+}
+
+/// Lowercase, collapse whitespace and punctuation.
+#[must_use]
+pub fn key(name: &str) -> String {
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// A stable, readable id fragment.
+#[must_use]
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for ch in name.trim().chars() {
+        if ch.is_alphanumeric() {
+            for lower in ch.to_lowercase() {
+                out.push(lower);
+            }
+            dash = false;
+        } else if !dash && !out.is_empty() {
+            out.push('-');
+            dash = true;
+        }
+    }
+    let out = out.trim_matches('-').chars().take(48).collect::<String>();
+    if out.is_empty() {
+        "unnamed".to_owned()
+    } else {
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_names_and_aliases_merge() {
+        let mut resolver = Resolver::default();
+        let first = resolver.resolve("Mira Voss", &["Captain Voss".to_owned()]);
+        let second = resolver.resolve("mira  voss", &[]);
+        let third = resolver.resolve("Captain Voss", &[]);
+        assert_eq!(first, second);
+        assert_eq!(first, third);
+        assert_eq!(resolver.id_of("MIRA VOSS").cloned(), Some(first));
+    }
+
+    #[test]
+    fn a_new_name_gets_a_stable_unique_id() {
+        let mut resolver = Resolver::default();
+        let first = resolver.resolve("Old Tam", &[]);
+        let second = resolver.resolve("Anselm Reid", &[]);
+        assert_eq!(first, "entity:old-tam");
+        assert_eq!(second, "entity:anselm-reid");
+        assert_eq!(resolver.resolve("Old Tam", &[]), first);
+    }
+
+    #[test]
+    fn a_colliding_slug_gets_a_suffix() {
+        let mut resolver = Resolver::default();
+        let first = resolver.resolve("J. Doe", &[]);
+        let second = resolver.resolve("J Doe", &[]);
+        assert_ne!(first, second);
+        assert_eq!(first, "entity:j-doe");
+        assert_eq!(second, "entity:j-doe-2");
+    }
+
+    #[test]
+    fn an_alias_merges_a_later_mention() {
+        let mut resolver = Resolver::default();
+        let first = resolver.resolve("Tom", &["the keeper".to_owned()]);
+        assert_eq!(resolver.resolve("the keeper", &[]), first);
+        assert_eq!(resolver.resolve("The Keeper", &[]), first);
+    }
+
+    #[test]
+    fn slugs_are_readable_and_bounded() {
+        assert_eq!(slug("  Old   Tam "), "old-tam");
+        assert_eq!(slug("Corrow Point"), "corrow-point");
+        assert_eq!(slug("!!!"), "unnamed");
+        assert!(slug(&"a".repeat(100)).len() <= 48);
+    }
+}
