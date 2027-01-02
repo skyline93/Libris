@@ -1,7 +1,6 @@
-/** Tap zones, mouse/trackpad swipes and page-edge gestures inside a chapter. */
+/** Page taps and mouse/trackpad/touch swipes inside a chapter. */
 
 import type { FoliateView } from "./foliate-types";
-import { type TapZone, tapZoneAt } from "./reader-tap";
 
 export type SwipeDirection = "prev" | "next";
 
@@ -10,7 +9,7 @@ interface GestureOptions {
   index: number;
   view: FoliateView;
   isCurrent: () => boolean;
-  onTap: (zone: TapZone) => void;
+  onTap: () => void;
   onSwipe: (direction: SwipeDirection) => void;
   onSwipeStart: () => void;
 }
@@ -99,8 +98,7 @@ export function watchDocumentGestures({
     if (annotationAt(view, index, event.clientX, event.clientY)) {
       return;
     }
-    const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
-    onTap(tapZoneAt((frame?.left ?? 0) + event.clientX));
+    onTap();
   });
 
   let touchStart: { x: number; y: number; at: number; target: EventTarget | null } | null = null;
@@ -172,8 +170,7 @@ export function watchDocumentGestures({
       // Stop the engine's touchend snap: a tap must not race a page turn.
       event.stopImmediatePropagation();
       suppress();
-      const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
-      onTap(tapZoneAt((frame?.left ?? 0) + touch.clientX));
+      onTap();
     },
     { capture: true, passive: true },
   );

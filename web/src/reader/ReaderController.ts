@@ -14,7 +14,7 @@ import { applyLayout, applyStyles } from "./layout";
 import { watchDocumentGestures } from "./reader-gestures";
 import { watchDocumentSelection } from "./reader-selection";
 import { EMPTY_LOCATION, INITIAL_SNAPSHOT, ReaderStore } from "./reader-state";
-import { type TapZone, watchHostTaps } from "./reader-tap";
+import { watchHostTaps } from "./reader-tap";
 import { visiblePositionFraction } from "./reading-position";
 import { DEFAULT_SETTINGS, type ReaderSettings } from "./settings";
 import { flattenToc, labelOf } from "./toc";
@@ -39,7 +39,7 @@ export class ReaderController {
   #pendingRelocate: RelocateDetail | null = null;
   #ready = false;
   #generation = 0;
-  #onCenterTap: (() => void) | null = null;
+  #onToggleChrome: (() => void) | null = null;
   #onPageTurned: (() => void) | null = null;
   #hostTapCleanup: (() => void) | null = null;
   #suppressSelection = false;
@@ -48,8 +48,8 @@ export class ReaderController {
 
   getSnapshot = () => this.#store.getSnapshot();
 
-  setChromeHandlers(handlers: { onCenterTap: () => void; onPageTurned: () => void } | null) {
-    this.#onCenterTap = handlers?.onCenterTap ?? null;
+  setChromeHandlers(handlers: { onToggleChrome: () => void; onPageTurned: () => void } | null) {
+    this.#onToggleChrome = handlers?.onToggleChrome ?? null;
     this.#onPageTurned = handlers?.onPageTurned ?? null;
   }
 
@@ -85,12 +85,14 @@ export class ReaderController {
   }
 
   async next() {
+    this.#onPageTurned?.();
     this.clearSelection();
     this.#store.patch({ activeAnnotation: null });
     await this.#view?.next();
   }
 
   async prev() {
+    this.#onPageTurned?.();
     this.clearSelection();
     this.#store.patch({ activeAnnotation: null });
     await this.#view?.prev();
@@ -110,15 +112,10 @@ export class ReaderController {
     await this.#view?.goRight?.();
   }
 
-  #handleTap(zone: TapZone) {
+  /** A tap on the page or the stage wakes the chrome; it never turns a page. */
+  #handleTap() {
     this.#store.patch({ activeAnnotation: null });
-    if (zone === "left") {
-      void this.goLeft();
-    } else if (zone === "right") {
-      void this.goRight();
-    } else {
-      this.#onCenterTap?.();
-    }
+    this.#onToggleChrome?.();
   }
 
   async goTo(target: string | number) {
@@ -176,7 +173,7 @@ export class ReaderController {
 
   attach(host: HTMLElement) {
     this.detach();
-    this.#hostTapCleanup = watchHostTaps(host, (zone) => this.#handleTap(zone));
+    this.#hostTapCleanup = watchHostTaps(host, () => this.#handleTap());
     const element = document.createElement("foliate-view") as FoliateView;
     host.append(element);
     this.#view = element;
@@ -452,7 +449,7 @@ export class ReaderController {
       index,
       view: element,
       isCurrent: () => this.#view === element,
-      onTap: (zone) => this.#handleTap(zone),
+      onTap: () => this.#handleTap(),
       onSwipe: (direction) => {
         void (direction === "next" ? this.goRight() : this.goLeft());
       },

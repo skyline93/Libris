@@ -221,6 +221,8 @@ export default {
   "reader.fullscreen": "Fullscreen",
   "reader.exitFullscreen": "Exit fullscreen",
   "reader.readingPosition": "Reading position",
+  "reader.previousPage": "Previous page",
+  "reader.nextPage": "Next page",
   "reader.opening": "Opening…",
   "reader.couldNotOpen": "Could not open this book.",
   "reader.offlineUnavailable": "This book isn’t available offline.",

@@ -31,7 +31,7 @@ async function swipe(
 test.describe("desktop reader chrome", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("floating chrome, menu, tap zones and keyboard", async ({ page }) => {
+  test("floating chrome, page buttons, swipes and keyboard", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
 
@@ -80,21 +80,57 @@ test.describe("desktop reader chrome", () => {
     await page.mouse.move(700, 700);
     await page.waitForTimeout(250);
     expect(await chromeState(page)).toEqual({ hidden: false, inert: false });
-    await expect(page.locator(".reader__bottom-book")).toBeVisible();
+    await expect(page.locator(".reader__slider")).toBeVisible();
 
-    // Right/left tap zones turn pages and leave the chrome hidden.
-    const beforeRight = await readerLocation(page);
+    // Taps on the page edges toggle the chrome instead of turning the page.
+    const beforeTaps = await readerLocation(page);
     await page.mouse.click(1300, 450);
+    await page.waitForTimeout(300);
+    expect(await chromeState(page)).toEqual({ hidden: true, inert: true });
+    expect((await readerLocation(page)).fraction).toBe(beforeTaps.fraction);
+
+    // The pager buttons in the margins do turn pages.
+    await page.mouse.move(700, 700);
+    await page.waitForTimeout(250);
+    const beforeNext = await readerLocation(page);
+    await page.locator(".reader__page-turn--next").click();
     await expect
       .poll(async () => (await readerLocation(page)).fraction)
-      .not.toBe(beforeRight.fraction);
+      .not.toBe(beforeNext.fraction);
     expect((await chromeState(page)).hidden).toBe(true);
 
-    const beforeLeft = await readerLocation(page);
-    await page.mouse.click(100, 450);
+    await page.mouse.move(700, 700);
+    await page.waitForTimeout(250);
+    const beforePrev = await readerLocation(page);
+    await page.locator(".reader__page-turn--prev").click();
     await expect
       .poll(async () => (await readerLocation(page)).fraction)
-      .not.toBe(beforeLeft.fraction);
+      .not.toBe(beforePrev.fraction);
+
+    // Keyboard page turns never reveal the buttons.
+    expect((await chromeState(page)).hidden).toBe(true);
+    const beforeQuietKey = await readerLocation(page);
+    const shownByKey = await page.evaluate(async () => {
+      const chrome = document.querySelector(".reader-chrome");
+      if (!chrome) {
+        return true;
+      }
+      let shown = false;
+      const observer = new MutationObserver(() => {
+        if (!chrome.classList.contains("reader-chrome--hidden")) {
+          shown = true;
+        }
+      });
+      observer.observe(chrome, { attributes: true, attributeFilter: ["class"] });
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      observer.disconnect();
+      return shown;
+    });
+    expect(shownByKey).toBe(false);
+    await expect
+      .poll(async () => (await readerLocation(page)).fraction)
+      .not.toBe(beforeQuietKey.fraction);
 
     // Trackpad horizontal swipe.
     const beforeWheel = await readerLocation(page);
@@ -133,6 +169,8 @@ test.describe("desktop reader chrome", () => {
       .not.toBe(beforeKey.fraction);
 
     // The appearance popover returns focus to its trigger; arrows still work.
+    await page.mouse.move(700, 20);
+    await page.waitForTimeout(250);
     await page.getByRole("button", { name: "Appearance" }).click();
     await page.keyboard.press("Escape");
     const beforeAppearanceKey = await readerLocation(page);
@@ -153,7 +191,7 @@ test.describe("desktop reader chrome", () => {
 test.describe("touch reader chrome", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("center tap reveals chrome, edges turn pages, swipe stays hidden and Back works", async ({
+  test("tap reveals chrome, edge taps keep the page, swipe turns it, Back works", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -173,12 +211,15 @@ test.describe("touch reader chrome", () => {
     await page.waitForTimeout(3000);
     expect((await chromeState(page)).hidden).toBe(true);
 
-    const beforeRight = await readerLocation(page);
+    // Edge taps reveal the chrome; they do not turn the page.
+    const beforeEdgeTap = await readerLocation(page);
     await page.touchscreen.tap(340, 400);
-    await expect
-      .poll(async () => (await readerLocation(page)).fraction)
-      .not.toBe(beforeRight.fraction);
-    expect((await chromeState(page)).hidden).toBe(true);
+    await page.waitForTimeout(300);
+    expect(await chromeState(page)).toEqual({ hidden: false, inert: false });
+    expect((await readerLocation(page)).fraction).toBe(beforeEdgeTap.fraction);
+
+    // Touch layouts page by swipe; the margin buttons would sit on the text.
+    await expect(page.locator(".reader__page-turn--next")).toBeHidden();
 
     const beforeSwipe = await readerLocation(page);
     await swipe(page, { x: 330, y: 420 }, { x: 60, y: 420 });

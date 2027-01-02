@@ -110,7 +110,7 @@ test("reads and writes offline, then syncs with the server", async ({ page, cont
   await expect(page.locator(".sidebar__status")).toHaveCount(0);
   await page.reload();
   await page.waitForSelector("foliate-view");
-  await expect(page.locator(".reader__bottom-book")).toContainText(TITLE);
+  await expect(page).toHaveTitle(new RegExp(TITLE));
 
   await revealReaderChrome(page);
   await page.getByRole("button", { name: "Reader menu" }).click();
@@ -181,7 +181,7 @@ test("pinned books stay readable after clearing the automatic cache", async ({ p
   await page.getByRole("link", { name: new RegExp(`Open ${TITLE}`) }).click();
   await page.getByRole("link", { name: /^(Read|Continue Reading)$/ }).click();
   await page.waitForSelector("foliate-view");
-  await expect(page.locator(".reader__bottom-book")).toContainText(TITLE);
+  await expect(page).toHaveTitle(new RegExp(TITLE));
 
   await page.getByRole("link", { name: "Back to book" }).click({ force: true });
   await expect(page.getByRole("link", { name: /^(Read|Continue Reading)$/ })).toBeVisible();

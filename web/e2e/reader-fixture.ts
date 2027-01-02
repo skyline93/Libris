@@ -52,7 +52,40 @@ export async function seedReader(request: APIRequestContext): Promise<Book> {
 export async function openReader(page: Page, id: string) {
   await page.goto(`/books/${id}/read`);
   await page.waitForSelector("foliate-view");
-  await page.waitForTimeout(1500);
+  // The controller only reports ready after the opening navigation and layout
+  // are applied; a fixed delay races that on a slow runner.
+  await page.waitForFunction(() => !document.querySelector(".reader__loading"));
+  await page.waitForTimeout(300);
+}
+
+/**
+ * Wait until the chapter iframe stops moving. Opening a book lays out once with
+ * the default styles and again once settings and fonts settle; a selection made
+ * between the two passes can end up on a different page than the highlight it
+ * turns into.
+ */
+export async function settleReaderLayout(page: Page) {
+  const stable = await page.evaluate(async () => {
+    const view = document.querySelector("foliate-view");
+    const frame = view?.renderer?.getContents?.()[0]?.doc?.defaultView?.frameElement;
+    if (!frame) {
+      return false;
+    }
+    let previous = "";
+    let quiet = 0;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const rect = frame.getBoundingClientRect();
+      const current = `${rect.left}:${rect.top}:${rect.width}`;
+      quiet = current === previous ? quiet + 1 : 0;
+      previous = current;
+      if (quiet >= 3) {
+        return true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+  });
+  expect(stable).toBe(true);
 }
 
 export async function idleRelocates(page: Page, ms: number): Promise<number> {

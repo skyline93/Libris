@@ -92,24 +92,35 @@
   gap: 8px;
 }
 
+/* The pager buttons sit in the page margins rather than on the text. */
+.reader__page-turn {
+  position: absolute;
+  top: 50%;
+  color: color-mix(in srgb, var(--reader-fg) 70%, transparent);
+  transform: translateY(-50%);
+}
+
+.reader__page-turn:hover {
+  color: inherit;
+}
+
+.reader__page-turn--prev {
+  left: calc(env(safe-area-inset-left) + 12px);
+}
+
+.reader__page-turn--next {
+  right: calc(env(safe-area-inset-right) + 12px);
+}
+
+/* A slim scrubber on the bottom edge; the text never sits under it. */
 .reader__float-bottom {
   position: absolute;
-  right: 10px;
-  bottom: calc(env(safe-area-inset-bottom) + 10px);
-  left: 10px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
-  width: calc(100% - 20px);
-  max-width: 920px;
   align-items: center;
-  gap: 12px;
-  min-height: 46px;
-  margin: 0 auto;
-  padding: 0 16px;
-  border: 1px solid var(--reader-hairline);
-  border-radius: 23px;
-  background: color-mix(in srgb, var(--reader-bg) 94%, transparent);
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
-  backdrop-filter: saturate(180%) blur(20px);
+  padding: 0 10px calc(env(safe-area-inset-bottom) + 3px);
   pointer-events: auto;
 }
 
@@ -124,7 +135,7 @@
   /* The paginator has no vertical margins of its own; the stage keeps the text
      inside the notch and home-indicator safe areas. */
   padding-top: calc(env(safe-area-inset-top) + 60px);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 22px);
   padding-inline: var(--reader-margin, 0);
 }
 
@@ -174,73 +185,64 @@
 
 /* Progress */
 
-.reader__bottom-label {
-  display: flex;
-  max-width: 28%;
-  min-width: 0;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.reader__bottom-book,
-.reader__bottom-chapter {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reader__bottom-book {
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.reader__bottom-chapter {
-  opacity: 0.6;
-  font-size: 10px;
-}
-
 .reader__slider {
   flex: 1;
   min-width: 0;
-  height: 44px;
+  height: 16px;
+  margin: 0;
   appearance: none;
   background: transparent;
+  cursor: pointer;
 }
 
 .reader__slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 3px;
+  border-radius: 1.5px;
   background: color-mix(in srgb, var(--reader-fg) 18%, transparent);
 }
 
 .reader__slider::-webkit-slider-thumb {
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
   appearance: none;
   border-radius: 50%;
   background: var(--reader-accent, var(--accent));
 }
 
 .reader__slider::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 3px;
+  border-radius: 1.5px;
   background: color-mix(in srgb, var(--reader-fg) 18%, transparent);
 }
 
 .reader__slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
   border: none;
   border-radius: 50%;
   background: var(--reader-accent, var(--accent));
 }
 
+/* The percentage is a hint, not chrome: it only shows while scrubbing. */
 .reader__percent {
-  min-width: 36px;
+  position: absolute;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--reader-bg) 92%, transparent);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.reader__float-bottom:hover .reader__percent,
+.reader__float-bottom:focus-within .reader__percent {
+  opacity: 0.8;
 }
 
 .reader__progress {
@@ -256,12 +258,10 @@
   transition: width var(--dur-fast) linear;
 }
 
-@media (max-width: 520px) {
-  .reader__bottom-label {
-    max-width: 34%;
-  }
-
-  .reader__bottom-chapter {
+/* Touch layouts and narrow windows page by swipe; the buttons would sit on the
+   text, which fills the page there. */
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .reader__page-turn {
     display: none;
   }
 }
