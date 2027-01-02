@@ -241,16 +241,25 @@ export class ReaderController {
       }
       const settings = this.#settings ?? DEFAULT_SETTINGS;
       applyStyles(element, settings);
+      // The final layout goes in before the first navigation. Applying it
+      // afterwards paginates the whole chapter under the default attributes
+      // and then again under the reader's, which doubles the open cost and
+      // forces a second goTo to restore the anchor.
+      applyLayout(element, settings);
       await element
         .goTo(initialTarget ?? 0)
         .catch(() => (initialTarget === null ? undefined : element.goTo(0).catch(() => undefined)));
       if (!this.#isCurrent(generation, element)) {
         return;
       }
-      applyLayout(element, settings);
-      const anchor = element.lastLocation?.cfi;
-      if (anchor) {
-        await element.goTo(anchor).catch(() => undefined);
+      // The stage can settle its width only after the first render. Re-apply
+      // the anchor only when that changed the layout; the paginator keeps its
+      // anchor across its own reflows, so the common case stops here.
+      if (applyLayout(element, settings)) {
+        const anchor = element.lastLocation?.cfi;
+        if (anchor) {
+          await element.goTo(anchor).catch(() => undefined);
+        }
       }
       if (!this.#isCurrent(generation, element)) {
         return;
