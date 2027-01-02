@@ -7,6 +7,8 @@ allow = [
   "Apache-2.0 WITH LLVM-exception",
   "BSD-2-Clause",
   "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
   "ISC",
   "Unicode-3.0",
   "Unicode-DFS-2016",
@@ -14,6 +16,15 @@ allow = [
   "blessing",
 ]
 confidence-threshold = 0.93
+
+# The one copyleft crate in the graph. `option-ext` (MPL-2.0) is an
+# unconditional dependency of `dirs-sys`, which the optional `backend-lance`
+# feature reaches through `lancedb -> lance-index -> dirs`. Recorded as an
+# exception by the maintainer on 2027-01-02; another version needs a new look.
+[[licenses.exceptions]]
+name = "option-ext"
+version = "0.2.0"
+allow = ["MPL-2.0"]
 
 [bans]
 multiple-versions = "warn"

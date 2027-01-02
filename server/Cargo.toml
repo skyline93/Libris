@@ -34,6 +34,7 @@ jieba-rs = "0.12"
 quick-xml = "0.42"
 # Native knowledge-layer engines. Optional: a build without them uses the
 # memory engines, which need no C++ toolchain and no large dependency tree.
+# Keep LBUG_VERSION in .github/workflows/ci.yml in step with this version.
 lbug = { version = "0.24.1", optional = true }
 lancedb = { version = "0.42.1", optional = true }
 

@@ -31,6 +31,37 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  native:
+    name: Native engines
+    runs-on: ubuntu-latest
+    env:
+      # The prebuilt library the `lbug` build script downloads must be the
+      # release the crate was written for; see server/Cargo.toml.
+      LBUG_VERSION: 0.24.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native
+      - name: Check the Ladybug pin
+        run: |
+          crate="$(awk -F'"' '/^lbug = /{print $2; exit}' server/Cargo.toml)"
+          if [ "$crate" != "$LBUG_VERSION" ]; then
+            echo "server/Cargo.toml wants lbug $crate; set LBUG_VERSION to match"
+            exit 1
+          fi
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --features backend-lbug,backend-lance -- -D warnings
+      - name: Test
+        run: cargo test --workspace --features backend-lbug,backend-lance
+
   web:
     name: Web
     runs-on: ubuntu-latest

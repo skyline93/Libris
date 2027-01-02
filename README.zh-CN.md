@@ -101,6 +101,25 @@ pnpm --dir web test
 
 持续集成会跑同样的检查，另外在拉取请求的提交上运行 [commitlint](https://commitlint.js.org/)，并用 [cargo-deny](https://embarkstudios.github.io/cargo-deny/) 检查依赖许可。
 
+### 知识层引擎
+
+`libris process` 为一本书构建的知识层（实体、关系、向量与故事地图）按快照版本存储。默认存成 JSON 文件并在内存里检索，只需要 Rust 工具链。两个可选的 Cargo feature 改为用嵌入式数据库存储；两个引擎与默认实现通过同一套契约测试。
+
+| Feature | 引擎 | 给构建增加 |
+| --- | --- | --- |
+| `backend-lbug` | 图存 [Ladybug](https://github.com/LadybugDB/ladybug)（`lbug`） | C++ 工具链与 OpenSSL 3 |
+| `backend-lance` | 向量存 [LanceDB](https://lancedb.com/)（`lancedb`） | 庞大的 Rust 依赖树：冷构建需要数分钟与数 GB 产物 |
+
+```sh
+cargo build --release --features backend-lbug,backend-lance
+```
+
+`backend-lance` 是依赖树唯一越出“仅宽松许可”规则的地方：`lancedb` 经 `lance-index -> dirs -> dirs-sys` 引入 `option-ext`（MPL-2.0）。`deny.toml` 把它记为唯一的例外。
+
+快照由写入它的引擎读回。未开启某个 feature 的服务端仍能读取默认引擎写的快照；对它打不开的快照，知识层为空，用 `libris process --book <book-id> --base-url <url> --token <token>` 重建即可。
+
+`lbug` 链接的是它的 build script 从项目 GitHub release 下载的预编译 Ladybug 库。把 `LBUG_VERSION` 设为 `server/Cargo.toml` 里 crate 的版本，库才与 crate 编写时对应的头文件一致；CI 已这样做。若要改为从 crate 自带的源码编译该库，设置 `LBUG_BUILD_FROM_SOURCE=1`；在用 Homebrew 的 macOS 上，还需要让 `OPENSSL_ROOT_DIR` 与 `CMAKE_PREFIX_PATH` 指向 `openssl@3`。
+
 ## 贡献
 
 遵循 GitHub Flow：从 `main` 拉分支，开拉取请求，所有检查通过后再合并。提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)，版本号遵循 [Semantic Versioning](https://semver.org/)。注释、文档与提交信息用英文。Agent 规则在 `.agents/rules/`。
