@@ -19,6 +19,7 @@ use axum::routing::get;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
+use crate::auth;
 use crate::state::AppState;
 
 /// Cache policy for the built client.
@@ -131,15 +132,24 @@ pub fn router(state: AppState) -> Router {
     let static_files = ServeDir::new(&state.config.web_dir).fallback(ServeFile::new(&index));
     let redirect_state = state.clone();
 
-    let api = Router::new()
-        .route("/health", get(health::health))
-        .route("/config", get(config_route::config))
+    let protected = Router::new()
         .nest("/books", books::router())
         .nest("/collections", collections::router())
+        .nest("/auth", auth::protected_router())
         .merge(annotations::router())
         .merge(search::router())
         .merge(stats::router())
-        .merge(settings::router());
+        .merge(settings::router())
+        .route_layer(middleware::from_fn_with_state(
+            redirect_state.clone(),
+            auth::require,
+        ));
+
+    let api = Router::new()
+        .route("/health", get(health::health))
+        .route("/config", get(config_route::config))
+        .nest("/auth", auth::public_router())
+        .merge(protected);
 
     Router::new()
         .nest("/api", api)
@@ -147,8 +157,12 @@ pub fn router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn(static_cache_headers))
         .layer(middleware::from_fn_with_state(
-            redirect_state,
+            redirect_state.clone(),
             canonical_redirect,
+        ))
+        .layer(middleware::from_fn_with_state(
+            redirect_state,
+            auth::csrf_guard,
         ))
         .with_state(state)
 }

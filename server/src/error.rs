@@ -76,6 +76,46 @@ impl AppError {
         }
     }
 
+    /// The request did not carry credentials the server accepts.
+    #[must_use]
+    pub fn unauthenticated() -> Self {
+        Self::Request {
+            status: StatusCode::UNAUTHORIZED,
+            code: "unauthenticated",
+            message: "sign in to use this endpoint".to_owned(),
+        }
+    }
+
+    /// The credentials are valid but do not grant the required scope.
+    #[must_use]
+    pub fn forbidden(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Request {
+            status: StatusCode::FORBIDDEN,
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// A conflict with the current state of the server.
+    #[must_use]
+    pub fn conflict(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Request {
+            status: StatusCode::CONFLICT,
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// An unexpected internal failure with a stable code.
+    #[must_use]
+    pub fn internal(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Request {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code,
+            message: message.into(),
+        }
+    }
+
     fn code(&self) -> &'static str {
         match self {
             Self::Request { code, .. } => code,

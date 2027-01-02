@@ -14,7 +14,41 @@ const MIGRATIONS: &[&str] = &[
     m001_initial_schema(),
     m002_book_section_count(),
     m003_book_text(),
+    m004_auth(),
 ];
+
+/// Single-user authentication: the password hash, browser sessions and
+/// bearer tokens for MCP/CLI clients.
+///
+/// Only hashes are stored. A session id and a token are random secrets that
+/// are handed to the client once; the row keeps `sha256(secret)`, so a copy of
+/// the database does not grant access.
+const fn m004_auth() -> &'static str {
+    "CREATE TABLE auth (
+       id         INTEGER PRIMARY KEY CHECK (id = 1),
+       pass_hash  TEXT NOT NULL,
+       created_at INTEGER NOT NULL,
+       updated_at INTEGER NOT NULL
+     );
+     CREATE TABLE sessions (
+       id           TEXT PRIMARY KEY,
+       token_hash   TEXT NOT NULL UNIQUE,
+       created_at   INTEGER NOT NULL,
+       last_seen_at INTEGER NOT NULL,
+       expires_at   INTEGER NOT NULL,
+       user_agent   TEXT,
+       revoked_at   INTEGER
+     );
+     CREATE TABLE api_tokens (
+       id           TEXT PRIMARY KEY,
+       name         TEXT NOT NULL,
+       token_hash   TEXT NOT NULL UNIQUE,
+       scopes       TEXT NOT NULL,
+       created_at   INTEGER NOT NULL,
+       last_used_at INTEGER,
+       revoked_at   INTEGER
+     );"
+}
 
 const fn m002_book_section_count() -> &'static str {
     "ALTER TABLE books ADD COLUMN section_count INTEGER NOT NULL DEFAULT 0;"

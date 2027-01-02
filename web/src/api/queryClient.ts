@@ -6,7 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 export function shouldPersistQueryKey(key: readonly unknown[]): boolean {
   const name = key[0];
   // Book files live in the Service Worker cache; search hits are short-lived.
-  return name !== "file" && name !== "search";
+  return name !== "file" && name !== "search" && name !== "auth";
 }
 
 export const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
