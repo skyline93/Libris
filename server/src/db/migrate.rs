@@ -1,21 +1,60 @@
-//! Schema migrations, applied in order and tracked with `PRAGMA user_version`.
+//! Schema migrations, applied in id order and recorded per migration.
+//!
+//! Migration ids are stable strings, never renumbered. Branches that live for
+//! a while can therefore add migrations without coordinating numbers:
+//! `main` uses `m001`–`m099`, and the long-lived AI branch reserves
+//! `m100`–`m199`. A migration is applied when its id is missing from
+//! `schema_migrations`, so merging one branch into another runs exactly the
+//! migrations the database has not seen, in id order.
+//!
+//! `PRAGMA user_version` still holds the number of applied migrations. It is a
+//! compatibility mirror and a quick sanity check; the table is the source of
+//! truth. Databases created before the registry only have `user_version`, so a
+//! non-zero version on an empty `schema_migrations` table is read as "the first
+//! N migrations of this registry were applied".
 
-use rusqlite::Connection;
+use std::collections::HashSet;
 
-use crate::error::Result;
+use rusqlite::{Connection, params};
 
-/// Schema version the server expects after migration.
+use crate::error::{AppError, Result};
+
+/// One schema migration.
+#[derive(Clone)]
+pub struct Migration {
+    /// Stable id, `m` plus a three-digit number and a short name.
+    pub id: &'static str,
+    /// SQL applied in one transaction.
+    pub sql: &'static str,
+}
+
+/// Number of migrations this server knows.
 ///
-/// The migration count is a small literal list, so the wrap cannot happen.
+/// The registry is a small literal list, so the wrap cannot happen.
 #[allow(clippy::cast_possible_wrap)]
 pub const LATEST: i64 = MIGRATIONS.len() as i64;
 
-const MIGRATIONS: &[&str] = &[
-    m001_initial_schema(),
-    m002_book_section_count(),
-    m003_book_text(),
-    m004_auth(),
-    m005_passages(),
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "m001_initial_schema",
+        sql: m001_initial_schema(),
+    },
+    Migration {
+        id: "m002_book_section_count",
+        sql: m002_book_section_count(),
+    },
+    Migration {
+        id: "m003_book_text",
+        sql: m003_book_text(),
+    },
+    Migration {
+        id: "m004_auth",
+        sql: m004_auth(),
+    },
+    Migration {
+        id: "m005_passages",
+        sql: m005_passages(),
+    },
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -194,34 +233,134 @@ const fn m001_initial_schema() -> &'static str {
 ///
 /// # Errors
 ///
-/// Returns an error when the current version is unknown or a migration fails.
+/// Returns an error when the registry is malformed, the database records a
+/// migration this server does not know (it was opened by a newer build), or a
+/// migration fails.
 pub fn run(conn: &mut Connection) -> Result<()> {
-    let current: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    if current > LATEST {
-        return Err(crate::error::AppError::Config(format!(
-            "database schema version {current} is newer than this server ({LATEST})"
+    run_migrations(conn, MIGRATIONS)
+}
+
+fn run_migrations(conn: &mut Connection, migrations: &[Migration]) -> Result<()> {
+    validate(migrations)?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+           id         TEXT PRIMARY KEY,
+           applied_at INTEGER NOT NULL
+         );",
+    )?;
+
+    let mut applied: HashSet<String> = {
+        let mut stmt = conn.prepare("SELECT id FROM schema_migrations")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<HashSet<_>>>()?
+    };
+
+    let legacy: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if applied.is_empty() && legacy > 0 {
+        bootstrap_legacy(conn, migrations, legacy, &mut applied)?;
+    }
+
+    let known: HashSet<&str> = migrations.iter().map(|migration| migration.id).collect();
+    if let Some(unknown) = applied.iter().find(|id| !known.contains(id.as_str())) {
+        return Err(AppError::Config(format!(
+            "database schema has migration {unknown}, which this server does not know; \
+             a newer server has opened it"
         )));
     }
 
-    for (index, sql) in MIGRATIONS
-        .iter()
-        .enumerate()
-        .skip(usize::try_from(current).unwrap_or(0))
-    {
+    for migration in migrations {
+        if applied.contains(migration.id) {
+            continue;
+        }
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
-        let version = i64::try_from(index + 1).unwrap_or(LATEST);
-        tx.pragma_update(None, "user_version", version)?;
+        tx.execute_batch(migration.sql)?;
+        tx.execute(
+            "INSERT INTO schema_migrations (id, applied_at) VALUES (?1, ?2)",
+            params![migration.id, crate::state::now_ms()],
+        )?;
         tx.commit()?;
-        tracing::info!(version, "applied migration");
+        tracing::info!(migration = migration.id, "applied migration");
     }
 
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
+        row.get(0)
+    })?;
+    conn.pragma_update(None, "user_version", count)?;
+    Ok(())
+}
+
+/// Record the first `legacy` migrations as applied.
+///
+/// A database created before the registry only has `PRAGMA user_version`. It
+/// must never be handed to a registry whose prefix differs, so the caller
+/// keeps the registry append-only.
+fn bootstrap_legacy(
+    conn: &mut Connection,
+    migrations: &[Migration],
+    legacy: i64,
+    applied: &mut HashSet<String>,
+) -> Result<()> {
+    let count = usize::try_from(legacy)
+        .map_err(|_| AppError::Config(format!("unexpected schema version {legacy}")))?;
+    if count > migrations.len() {
+        return Err(AppError::Config(format!(
+            "database schema version {legacy} is newer than this server ({})",
+            migrations.len()
+        )));
+    }
+    let tx = conn.transaction()?;
+    for migration in migrations.iter().take(count) {
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?1, ?2)",
+            params![migration.id, crate::state::now_ms()],
+        )?;
+        applied.insert(migration.id.to_owned());
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// The registry must be sorted by id and free of duplicates, because the
+/// order decides which migration runs first.
+fn validate(migrations: &[Migration]) -> Result<()> {
+    for pair in migrations.windows(2) {
+        let [left, right] = pair else {
+            continue;
+        };
+        if left.id >= right.id {
+            return Err(AppError::Config(format!(
+                "migrations must be sorted by id: {} came before {}",
+                left.id, right.id
+            )));
+        }
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn migration(id: &'static str, sql: &'static str) -> Migration {
+        Migration { id, sql }
+    }
+
+    fn registry_ids() -> Vec<String> {
+        MIGRATIONS
+            .iter()
+            .map(|migration| migration.id.to_owned())
+            .collect()
+    }
+
+    fn applied(conn: &Connection) -> Vec<String> {
+        let mut stmt = conn
+            .prepare("SELECT id FROM schema_migrations ORDER BY id")
+            .expect("prepare");
+        stmt.query_map([], |row| row.get(0))
+            .expect("query")
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .expect("rows")
+    }
 
     #[test]
     fn running_twice_is_a_no_op() {
@@ -232,6 +371,7 @@ mod tests {
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .expect("version");
         assert_eq!(version, LATEST);
+        assert_eq!(applied(&conn), registry_ids());
     }
 
     #[test]
@@ -240,5 +380,85 @@ mod tests {
         conn.pragma_update(None, "user_version", LATEST + 1)
             .expect("set version");
         assert!(run(&mut conn).is_err());
+    }
+
+    #[test]
+    fn upgrades_a_database_from_before_the_registry() {
+        let mut conn = Connection::open_in_memory().expect("open");
+        conn.execute_batch(m001_initial_schema())
+            .expect("initial schema");
+        conn.execute_batch(m002_book_section_count())
+            .expect("section count");
+        conn.pragma_update(None, "user_version", 2)
+            .expect("set version");
+        run(&mut conn).expect("run");
+        assert_eq!(applied(&conn), registry_ids());
+    }
+
+    #[test]
+    fn two_branches_can_each_add_a_migration() {
+        let base = [
+            migration("m001_a", "CREATE TABLE a (id INTEGER);"),
+            migration("m002_b", "CREATE TABLE b (id INTEGER);"),
+        ];
+        let main_only = migration("m004_main", "CREATE TABLE main_only (id INTEGER);");
+        let ai_only = migration("m100_ai", "CREATE TABLE ai_only (id INTEGER);");
+
+        // After merging, the registry knows both migrations.
+        let merged = [
+            base[0].clone(),
+            base[1].clone(),
+            main_only.clone(),
+            ai_only.clone(),
+        ];
+
+        // A database created on main only needs the branch migration.
+        let mut main_db = Connection::open_in_memory().expect("open");
+        run_migrations(&mut main_db, &base).expect("base");
+        run_migrations(&mut main_db, &[base[0].clone(), base[1].clone(), main_only]).expect("main");
+        run_migrations(&mut main_db, &merged).expect("merge");
+        assert_eq!(
+            applied(&main_db),
+            vec!["m001_a", "m002_b", "m004_main", "m100_ai"]
+        );
+
+        // A database created on the branch needs the main migration too.
+        let mut branch_db = Connection::open_in_memory().expect("open");
+        run_migrations(&mut branch_db, &base).expect("base");
+        run_migrations(&mut branch_db, &[base[0].clone(), base[1].clone(), ai_only])
+            .expect("branch");
+        run_migrations(&mut branch_db, &merged).expect("merge");
+        assert_eq!(applied(&branch_db), applied(&main_db));
+    }
+
+    #[test]
+    fn refuses_a_database_with_an_unknown_migration() {
+        let mut conn = Connection::open_in_memory().expect("open");
+        let branch = [
+            migration("m001_a", "CREATE TABLE a (id INTEGER);"),
+            migration("m100_ai", "CREATE TABLE ai_only (id INTEGER);"),
+        ];
+        run_migrations(&mut conn, &branch).expect("branch");
+        let main = [migration("m001_a", "CREATE TABLE a (id INTEGER);")];
+        assert!(run_migrations(&mut conn, &main).is_err());
+    }
+
+    #[test]
+    fn rejects_unsorted_or_duplicate_ids() {
+        let unsorted = [
+            migration("m002_b", "CREATE TABLE b (id INTEGER);"),
+            migration("m001_a", "CREATE TABLE a (id INTEGER);"),
+        ];
+        assert!(validate(&unsorted).is_err());
+        let duplicate = [
+            migration("m001_a", "CREATE TABLE a (id INTEGER);"),
+            migration("m001_a", "CREATE TABLE a (id INTEGER);"),
+        ];
+        assert!(validate(&duplicate).is_err());
+    }
+
+    #[test]
+    fn real_registry_is_sorted_and_unique() {
+        validate(MIGRATIONS).expect("valid registry");
     }
 }
