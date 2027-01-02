@@ -67,6 +67,7 @@ is written to `./data` unless `LIBRIS_DATA_DIR` says otherwise.
 | `LIBRIS_DATA_DIR` | `./data` | Directory for the database, books and covers |
 | `LIBRIS_BIND` | `127.0.0.1:8080` | Address the server listens on |
 | `LIBRIS_WEB_DIR` | `./web/dist` | Directory with the built web client |
+| `LIBRIS_CANONICAL_ORIGIN` | (unset) | Origin the browser must use; page navigations on other hostnames redirect to it |
 | `RUST_LOG` | `info` | Log filter |
 
 For frontend development, run `pnpm --dir web dev`; Vite proxies `/api` to the
