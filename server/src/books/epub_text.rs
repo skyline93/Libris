@@ -19,7 +19,7 @@ pub struct SectionText {
     pub href: String,
     /// Label of the matching table-of-contents entry, when there is one.
     pub title: String,
-    /// Visible text with whitespace collapsed.
+    /// Visible text, one paragraph per block separated by a blank line.
     pub text: String,
 }
 
@@ -92,8 +92,10 @@ fn normalize(href: &str) -> String {
 
 /// Extract the visible text of an XHTML document.
 ///
-/// Block boundaries become spaces so words from adjacent paragraphs do not run
-/// together. A document that cannot be parsed yields the text collected so far.
+/// Block boundaries become line breaks, whitespace inside a block is
+/// collapsed, and blocks are joined with a blank line. Paragraphs are the unit
+/// passages and citations are built from, so they must survive extraction.
+/// A document that cannot be parsed yields the text collected so far.
 fn extract_text(html: &str) -> String {
     let mut reader = Reader::from_str(html);
     let mut out = String::with_capacity(html.len() / 2);
@@ -108,7 +110,7 @@ fn extract_text(html: &str) -> String {
                 if IGNORED.contains(&local) {
                     skipped += 1;
                 } else if skipped == 0 && is_breaking(local) {
-                    out.push(' ');
+                    out.push('\n');
                 }
             }
             Ok(Event::End(event)) => {
@@ -118,13 +120,13 @@ fn extract_text(html: &str) -> String {
                 if IGNORED.contains(&local) {
                     skipped = skipped.saturating_sub(1);
                 } else if skipped == 0 && is_breaking(local) {
-                    out.push(' ');
+                    out.push('\n');
                 }
             }
             Ok(Event::Empty(event)) => {
                 let name = event.name();
                 if skipped == 0 && is_breaking(name.local_name().as_ref()) {
-                    out.push(' ');
+                    out.push('\n');
                 }
             }
             Ok(Event::Text(text)) => {
@@ -147,7 +149,11 @@ fn extract_text(html: &str) -> String {
         }
     }
 
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    out.split('\n')
+        .map(|block| block.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|block| !block.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// Elements whose contents are markup or metadata, not prose.
@@ -199,13 +205,13 @@ mod tests {
     #[test]
     fn separates_paragraphs_and_drops_markup() {
         let html = "<html><body><h1>Title</h1><p>Hello <em>world</em>.</p><p>Bye</p></body></html>";
-        assert_eq!(extract_text(html), "Title Hello world. Bye");
+        assert_eq!(extract_text(html), "Title\n\nHello world.\n\nBye");
     }
 
     #[test]
     fn keeps_cjk_text_intact() {
         let html = "<body><p>这是第一段。</p><p>第二段。</p></body>";
-        assert_eq!(extract_text(html), "这是第一段。 第二段。");
+        assert_eq!(extract_text(html), "这是第一段。\n\n第二段。");
     }
 
     #[test]
@@ -214,7 +220,7 @@ mod tests {
                     <p>Tom &amp; Jerry&#39;s</p>\
                     <script>var secret = 1;</script><style>.a {}</style>\
                     <p>tail</p></body></html>";
-        assert_eq!(extract_text(html), "Tom & Jerry's tail");
+        assert_eq!(extract_text(html), "Tom & Jerry's\n\ntail");
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod books;
 mod collections;
 mod config_route;
 mod health;
+mod passages;
 pub mod progress;
 mod search;
 mod settings;

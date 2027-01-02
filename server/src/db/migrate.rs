@@ -15,6 +15,7 @@ const MIGRATIONS: &[&str] = &[
     m002_book_section_count(),
     m003_book_text(),
     m004_auth(),
+    m005_passages(),
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -47,6 +48,34 @@ const fn m004_auth() -> &'static str {
        created_at   INTEGER NOT NULL,
        last_used_at INTEGER,
        revoked_at   INTEGER
+     );"
+}
+
+/// Paragraph-level passages and their full-text index.
+///
+/// `text_version` records which extraction/splitting version produced a book's
+/// passages; startup rebuilds books below the current version. `book_text`
+/// stays for one release so a rebuild can fall back to it.
+const fn m005_passages() -> &'static str {
+    "ALTER TABLE books ADD COLUMN text_version INTEGER NOT NULL DEFAULT 0;
+     CREATE TABLE passages (
+       id            TEXT PRIMARY KEY,
+       book_id       TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+       section_index INTEGER NOT NULL,
+       section_href  TEXT NOT NULL,
+       section_title TEXT NOT NULL DEFAULT '',
+       seq           INTEGER NOT NULL,
+       char_start    INTEGER NOT NULL,
+       char_end      INTEGER NOT NULL,
+       text          TEXT NOT NULL
+     );
+     CREATE INDEX passages_book ON passages(book_id, section_index, seq);
+     CREATE VIRTUAL TABLE passage_fts USING fts5(
+       tokens,
+       passage_id UNINDEXED,
+       book_id UNINDEXED,
+       section_index UNINDEXED,
+       tokenize = 'unicode61 remove_diacritics 2'
      );"
 }
 

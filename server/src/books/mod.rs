@@ -6,6 +6,8 @@ pub mod epub_meta;
 pub mod epub_text;
 pub mod export;
 pub mod import;
+pub mod indexer;
+pub mod passages;
 pub mod progress;
 pub mod repo;
 

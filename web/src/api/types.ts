@@ -113,6 +113,8 @@ export interface SearchHit {
   section_title: string;
   snippet: string;
   match_text: string;
+  /** Passage containing the match; empty while a book is still being re-indexed. */
+  passage_id: string;
 }
 
 export interface ReadingSession {
