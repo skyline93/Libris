@@ -55,15 +55,23 @@ impl MemoryGraph {
         mentions
     }
 
-    /// Whether the reader is allowed to know the entity exists.
-    fn knows(&self, data: &GraphBatch, id: &str, scope: &Scope) -> bool {
+    /// The entities the reader is allowed to know exist: those named or
+    /// related to somewhere they have read.
+    fn known<'a>(&self, data: &'a GraphBatch, scope: &Scope) -> HashSet<&'a str> {
         self.mentions(data, scope)
             .iter()
-            .any(|mention| mention.entity_id == id)
-            || self
-                .edges(data, scope)
-                .iter()
-                .any(|edge| edge.from == id || edge.to == id)
+            .map(|mention| mention.entity_id.as_str())
+            .chain(
+                self.edges(data, scope)
+                    .iter()
+                    .flat_map(|edge| [edge.from.as_str(), edge.to.as_str()]),
+            )
+            .collect()
+    }
+
+    /// Whether the reader is allowed to know the entity exists.
+    fn knows(&self, data: &GraphBatch, id: &str, scope: &Scope) -> bool {
+        self.known(data, scope).contains(id)
     }
 
     /// Entities directly linked to one, optionally only through a predicate.
@@ -238,12 +246,13 @@ impl Graph for MemoryGraph {
         let data = self.data.read().expect("graph lock");
         let edges = self.edges(&data, scope);
         let reached = walk::reachable(root, depth, |id| Ok(walk::touching(&edges, id)))?;
+        let known = self.known(&data, scope);
         Ok(Subgraph {
             root: root.clone(),
             entities: data
                 .entities
                 .iter()
-                .filter(|entity| reached.contains(&entity.id))
+                .filter(|entity| reached.contains(&entity.id) && known.contains(entity.id.as_str()))
                 .cloned()
                 .collect(),
             edges: edges

@@ -94,7 +94,42 @@ pub fn graph_contract(graph: &dyn Graph) {
     names(graph);
     templates(graph);
     walks(graph);
+    another_book(graph);
     rewriting(graph);
+}
+
+/// A scope that does not hold the snapshot's book sees nothing of it.
+fn another_book(graph: &dyn Graph) {
+    let elsewhere = Scope::single("book-2", None);
+    assert_eq!(
+        graph
+            .run(
+                &GraphQuery::Neighbours {
+                    entity: "mira".into(),
+                    limit: 50,
+                },
+                &elsewhere,
+            )
+            .expect("run"),
+        Vec::new()
+    );
+    assert_eq!(graph.entities(&elsewhere).expect("entities"), Vec::new());
+    assert_eq!(
+        graph
+            .entities_named(&["Mira Voss".to_owned()], &elsewhere)
+            .expect("named"),
+        Vec::new()
+    );
+    assert_eq!(
+        graph
+            .entity(&"mira".to_owned(), &elsewhere)
+            .expect("entity"),
+        None
+    );
+    let alone = graph
+        .subgraph(&"mira".to_owned(), 2, &elsewhere)
+        .expect("subgraph");
+    assert!(alone.entities.is_empty() && alone.edges.is_empty());
 }
 
 /// No template returns anything past the reader's position.
@@ -357,6 +392,13 @@ fn walks(graph: &dyn Graph) {
         .subgraph(&"nobody".to_owned(), 2, &scope(2))
         .expect("subgraph");
     assert!(alone.entities.is_empty() && alone.edges.is_empty());
+    let unmet = graph
+        .subgraph(&"anselm".to_owned(), 2, &scope(0))
+        .expect("subgraph");
+    assert!(
+        unmet.entities.is_empty() && unmet.edges.is_empty(),
+        "the reader has not met Anselm yet"
+    );
 }
 
 /// A snapshot is replaced, never merged into.
@@ -446,6 +488,18 @@ pub fn vectors_contract(vectors: &dyn Vectors) {
     assert_eq!(
         hits(&[1.0, 0.0, 0.0], VectorKind::Passage, 2, 0),
         Vec::new()
+    );
+    assert_eq!(
+        vectors
+            .search(
+                &[1.0, 0.0, 0.0],
+                VectorKind::Passage,
+                &Scope::single("book-2", None),
+                10,
+            )
+            .expect("search"),
+        Vec::new(),
+        "a scope that does not hold the book sees nothing"
     );
 
     vectors.write("model-b", &rows()[..1]).expect("rewrite");
