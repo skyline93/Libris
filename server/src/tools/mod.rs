@@ -9,6 +9,8 @@
 
 mod builtin;
 mod error;
+mod input;
+mod reading;
 mod registry;
 mod spec;
 
@@ -23,5 +25,9 @@ pub fn builtin() -> Registry {
     registry.register(Box::new(builtin::ListBooks));
     registry.register(Box::new(builtin::GetBook));
     registry.register(Box::new(builtin::SearchLibrary));
+    registry.register(Box::new(reading::ReadSection));
+    registry.register(Box::new(reading::SearchInBook));
+    registry.register(Box::new(reading::ReadingContext));
+    registry.register(Box::new(reading::VerifyQuote));
     registry
 }

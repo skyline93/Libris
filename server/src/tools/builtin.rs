@@ -7,15 +7,15 @@
 use std::sync::LazyLock;
 
 use futures_util::future::BoxFuture;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::books::repo;
 use crate::search;
 
+use super::input::{internal, limit, object, required_string, string};
 use super::{Permission, Tool, ToolContext, ToolError, ToolSpec};
 
 const DEFAULT_LIMIT: usize = 20;
-const MAX_LIMIT: usize = 200;
 
 static LIST_BOOKS: LazyLock<ToolSpec> = LazyLock::new(|| {
     ToolSpec::new(
@@ -24,7 +24,7 @@ static LIST_BOOKS: LazyLock<ToolSpec> = LazyLock::new(|| {
         json!({
             "type": "object",
             "properties": {
-                "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT },
+                "limit": { "type": "integer", "minimum": 1, "maximum": super::input::MAX_LIMIT },
                 "status": { "type": "string", "enum": ["none", "want", "reading", "finished"] }
             },
             "additionalProperties": false
@@ -145,51 +145,6 @@ impl Tool for SearchLibrary {
             Ok(json!({ "hits": hits }))
         })
     }
-}
-
-fn object(input: Value) -> Result<Map<String, Value>, ToolError> {
-    match input {
-        Value::Null => Ok(Map::new()),
-        Value::Object(map) => Ok(map),
-        _ => Err(ToolError::invalid_input("input must be a JSON object")),
-    }
-}
-
-fn string(input: &Map<String, Value>, key: &str) -> Result<Option<String>, ToolError> {
-    match input.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(value)) => Ok(Some(value.clone())),
-        Some(_) => Err(ToolError::invalid_input(format!("{key} must be a string"))),
-    }
-}
-
-fn required_string(input: &Map<String, Value>, key: &str) -> Result<String, ToolError> {
-    string(input, key)?
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| ToolError::invalid_input(format!("{key} is required")))
-}
-
-fn limit(input: &Map<String, Value>, default: usize) -> Result<usize, ToolError> {
-    match input.get("limit") {
-        None | Some(Value::Null) => Ok(default),
-        Some(Value::Number(number)) => {
-            let value = number
-                .as_u64()
-                .and_then(|value| usize::try_from(value).ok())
-                .filter(|value| (1..=MAX_LIMIT).contains(value))
-                .ok_or_else(|| {
-                    ToolError::invalid_input(format!("limit must be between 1 and {MAX_LIMIT}"))
-                })?;
-            Ok(value)
-        }
-        Some(_) => Err(ToolError::invalid_input("limit must be an integer")),
-    }
-}
-
-fn internal(error: &crate::error::AppError) -> ToolError {
-    tracing::error!(%error, "tool call failed");
-    ToolError::internal("the library could not be read")
 }
 
 #[cfg(test)]

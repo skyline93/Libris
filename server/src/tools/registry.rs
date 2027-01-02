@@ -170,7 +170,18 @@ mod tests {
             .into_iter()
             .map(|spec| spec.name)
             .collect::<Vec<_>>();
-        assert_eq!(names, vec!["get_book", "list_books", "search_library"]);
+        assert_eq!(
+            names,
+            vec![
+                "get_book",
+                "get_reading_context",
+                "list_books",
+                "read_section",
+                "search_in_book",
+                "search_library",
+                "verify_quote"
+            ]
+        );
     }
 
     #[tokio::test]
