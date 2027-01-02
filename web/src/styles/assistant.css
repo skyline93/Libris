@@ -77,3 +77,24 @@
   color: inherit;
   font-size: 13px;
 }
+
+.assistant__selection {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--reader-accent, var(--accent));
+  background: color-mix(in srgb, var(--reader-fg, var(--label)) 6%, transparent);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.assistant__selection-text {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}

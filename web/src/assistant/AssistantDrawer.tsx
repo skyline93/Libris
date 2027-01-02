@@ -6,13 +6,26 @@ import { ApiError, askAssistant, type GroundedAnswer } from "../api/client";
 import { Icon } from "../components/Icon";
 import { usePanelDialog } from "../reader/usePanelDialog";
 
+export interface DrawerSelection {
+  href: string | null;
+  text: string;
+}
+
 interface AssistantDrawerProps {
   bookId: string;
+  selection: DrawerSelection | null;
+  onClearSelection: () => void;
   onClose: () => void;
   onJump: (sectionHref: string) => void;
 }
 
-export function AssistantDrawer({ bookId, onClose, onJump }: AssistantDrawerProps) {
+export function AssistantDrawer({
+  bookId,
+  selection,
+  onClearSelection,
+  onClose,
+  onJump,
+}: AssistantDrawerProps) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
   const [question, setQuestion] = useState("");
@@ -32,7 +45,13 @@ export function AssistantDrawer({ bookId, onClose, onJump }: AssistantDrawerProp
     setError(null);
     setAnswer(null);
     try {
-      setAnswer(await askAssistant(bookId, text));
+      setAnswer(
+        await askAssistant(
+          bookId,
+          text,
+          selection ? { section_href: selection.href, text: selection.text, cfi: null } : undefined,
+        ),
+      );
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : t("assistant.unavailable"));
     } finally {
@@ -62,6 +81,14 @@ export function AssistantDrawer({ bookId, onClose, onJump }: AssistantDrawerProp
       </header>
 
       <div className="assistant__body">
+        {selection && (
+          <p className="assistant__selection">
+            <span className="assistant__selection-text">{selection.text}</span>
+            <button type="button" className="button--plain" onClick={onClearSelection}>
+              {t("assistant.clearSelection")}
+            </button>
+          </p>
+        )}
         {!answer && !busy && !error && (
           <p className="reader__panel-empty">{t("assistant.empty")}</p>
         )}

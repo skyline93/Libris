@@ -10,7 +10,8 @@ use axum::{Router, response::IntoResponse};
 use futures_util::StreamExt;
 use futures_util::stream;
 
-use crate::assistant::grounded::{self, AskRequest};
+use crate::assistant::AskRequest;
+use crate::assistant::grounded;
 use crate::error::{AppError, Result};
 use crate::state::AppState;
 

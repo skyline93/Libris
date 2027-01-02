@@ -195,3 +195,9 @@ export interface GroundedAnswer {
   claims: AnswerClaim[];
   refusal: AnswerRefusal | null;
 }
+
+export interface AssistantSelection {
+  section_href: string | null;
+  text: string;
+  cfi: string | null;
+}

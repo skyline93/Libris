@@ -72,7 +72,8 @@ async fn chat(State(calls): State<Arc<Calls>>, body: axum::Json<serde_json::Valu
         .and_then(|message| message["content"].as_str())
         .unwrap_or_default()
         .to_owned();
-    let content = if user.starts_with("Question:") {
+    // The claim request lists passages; the faithfulness request lists claims.
+    let content = if user.contains("Passages:") {
         claims_reply(&user)
     } else {
         verification_reply(&user)
@@ -134,7 +135,7 @@ mod tests {
 
     #[test]
     fn the_claim_reply_quotes_the_first_passage() {
-        let user = "Question: Who?\n\nPassages:\n[book:0:0] Chapter 1\n\nOld Tam kept the light.\n\n[book:0:1] more";
+        let user = "The reader selected passage book:0:0.\nQuestion: Who?\n\nPassages:\n[book:0:0] Chapter 1\n\nOld Tam kept the light.\n\n[book:0:1] more";
         let reply: serde_json::Value = serde_json::from_str(&claims_reply(user)).expect("json");
         assert_eq!(reply["claims"][0]["passage_id"], "book:0:0");
         assert_eq!(reply["claims"][0]["quote"], "Chapter 1");

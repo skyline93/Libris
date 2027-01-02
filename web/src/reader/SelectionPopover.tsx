@@ -11,10 +11,17 @@ interface SelectionPopoverProps {
   anchor: AnchorRect;
   text: string;
   onCreate: (color: HighlightColor, note: string | null) => void;
+  onAsk?: () => void;
   onDismiss: () => void;
 }
 
-export function SelectionPopover({ anchor, text, onCreate, onDismiss }: SelectionPopoverProps) {
+export function SelectionPopover({
+  anchor,
+  text,
+  onCreate,
+  onAsk,
+  onDismiss,
+}: SelectionPopoverProps) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -100,6 +107,12 @@ export function SelectionPopover({ anchor, text, onCreate, onDismiss }: Selectio
               <Icon name="note" size={13} />
               {t("selection.note")}
             </button>
+            {onAsk && (
+              <button type="button" className="selection__note-button" onClick={onAsk}>
+                <Icon name="assistant" size={13} />
+                {t("selection.ask")}
+              </button>
+            )}
             <button
               type="button"
               className="selection__note-button"

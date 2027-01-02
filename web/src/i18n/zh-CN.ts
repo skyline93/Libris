@@ -353,4 +353,6 @@ export default {
   "assistant.refusal.insufficient_evidence": "找到的证据不足以回答这个问题。",
   "assistant.refusal.outside_scope": "答案在你当前阅读位置之后。",
   "assistant.refusal.unclear_question": "请提一个更具体的问题。",
+  "selection.ask": "提问",
+  "assistant.clearSelection": "清除",
 } as const;

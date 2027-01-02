@@ -21,7 +21,8 @@ function embed(text) {
 }
 
 function chatReply(user) {
-  if (user.startsWith("Question:")) {
+  // The claim request lists passages; the faithfulness request lists claims.
+  if (user.includes("Passages:")) {
     const block = user.split("Passages:\n")[1] ?? "";
     const passageId = block.match(/^\[([^\]]+)\]/)?.[1] ?? "";
     const text = block.replace(/^\[[^\]]+\]\s*/, "").split("\n\n")[0] ?? "";

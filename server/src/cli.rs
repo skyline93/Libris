@@ -9,6 +9,7 @@ use std::env;
 use crate::error::{AppError, Result};
 
 const USAGE: &str = "usage: libris ask --book <id> --question <text> \
+                     [--selection-text <text> [--selection-href <href>]] \
                      [--base-url <url>] [--token <bearer>]";
 
 /// Run the `ask` subcommand.
@@ -22,6 +23,8 @@ pub async fn ask(args: &[String]) -> Result<()> {
     let mut question = None;
     let mut base_url = env::var("LIBRIS_BASE_URL").ok();
     let mut token = env::var("LIBRIS_TOKEN").ok();
+    let mut selection_text = None;
+    let mut selection_href = None;
 
     let mut index = 0;
     while index < args.len() {
@@ -31,6 +34,8 @@ pub async fn ask(args: &[String]) -> Result<()> {
             "--question" => question = Some(value),
             "--base-url" => base_url = Some(value),
             "--token" => token = Some(value),
+            "--selection-text" => selection_text = Some(value),
+            "--selection-href" => selection_href = Some(value),
             other => {
                 return Err(AppError::Config(format!(
                     "unknown argument {other}\n{USAGE}"
@@ -52,7 +57,14 @@ pub async fn ask(args: &[String]) -> Result<()> {
         .header("X-Libris-Request", "1")
         .header("X-Libris-Api", "1")
         .header("Accept", "text/event-stream")
-        .json(&serde_json::json!({ "book_id": book, "question": question }));
+        .json(&serde_json::json!({
+            "book_id": book,
+            "question": question,
+            "selection": selection_text.map(|text| serde_json::json!({
+                "text": text,
+                "section_href": selection_href,
+            })),
+        }));
     if let Some(token) = token {
         request = request.bearer_auth(token);
     }
