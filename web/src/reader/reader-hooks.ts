@@ -56,3 +56,22 @@ export function useOpeningTarget(
 
   return target;
 }
+
+/**
+ * Report `active` only after it has stayed true for `delayMs`. A fast open
+ * shows nothing at all instead of flashing a loading state.
+ */
+export function useDelayedFlag(active: boolean, delayMs: number): boolean {
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (!active) {
+      setShown(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShown(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [active, delayMs]);
+
+  return shown;
+}

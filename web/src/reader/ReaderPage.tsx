@@ -15,7 +15,7 @@ import { NotesDrawer } from "./NotesDrawer";
 import { ReaderChrome } from "./ReaderChrome";
 import { ReaderController } from "./ReaderController";
 import { ReaderView } from "./ReaderView";
-import { useOpeningTarget, useReaderColumns, useThemeColor } from "./reader-hooks";
+import { useDelayedFlag, useOpeningTarget, useReaderColumns, useThemeColor } from "./reader-hooks";
 import { SelectionPopover } from "./SelectionPopover";
 import { marginInset, themeColors } from "./settings";
 import { TocDrawer } from "./TocDrawer";
@@ -180,6 +180,13 @@ export function ReaderPage() {
   const ready =
     !book.isPending && !progress.isPending && !file.isPending && initialTarget !== undefined;
 
+  // "idle" covers the frame between mounting the reader and its engine
+  // starting the book; without it the overlay would blink away and back.
+  const busy = !ready || snapshot.status === "idle" || snapshot.status === "opening";
+  // A fast open should show nothing rather than flash a loading state.
+  const showOpeningLabel = useDelayedFlag(busy, 200);
+  const coverUrl = book.data?.cover_ext ? api.coverUrl(id) : null;
+
   const percent = Math.round(location.fraction * 100);
   const fileError = file.error instanceof Error ? file.error.message : null;
 
@@ -271,8 +278,11 @@ export function ReaderPage() {
             matchText={matchText}
           />
         )}
-        {(!ready || snapshot.status === "opening") && (
-          <p className="reader__loading">{t("reader.opening")}</p>
+        {busy && (
+          <div className="reader__opening" role="status" aria-live="polite">
+            {coverUrl && <img className="reader__opening-cover" src={coverUrl} alt="" />}
+            {showOpeningLabel && <p className="reader__loading">{t("reader.opening")}</p>}
+          </div>
         )}
 
         {showToc && (
