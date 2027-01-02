@@ -59,6 +59,10 @@ const MIGRATIONS: &[Migration] = &[
         id: "m006_change_log",
         sql: m006_change_log(),
     },
+    Migration {
+        id: "m101_passage_embeddings",
+        sql: m101_passage_embeddings(),
+    },
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -120,6 +124,22 @@ const fn m005_passages() -> &'static str {
        section_index UNINDEXED,
        tokenize = 'unicode61 remove_diacritics 2'
      );"
+}
+
+/// Cached passage vectors (AI migration range 100–199).
+///
+/// One row per passage and embedding model. Changing the model adds rows under
+/// the new name instead of mixing two vector spaces.
+const fn m101_passage_embeddings() -> &'static str {
+    "CREATE TABLE passage_embeddings (
+       passage_id TEXT NOT NULL REFERENCES passages(id) ON DELETE CASCADE,
+       model      TEXT NOT NULL,
+       dim        INTEGER NOT NULL,
+       vector     BLOB NOT NULL,
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (passage_id, model)
+     );
+     CREATE INDEX passage_embeddings_model ON passage_embeddings(model);"
 }
 
 /// Append-only record of user-visible writes.

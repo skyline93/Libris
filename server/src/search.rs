@@ -46,7 +46,7 @@ fn jieba() -> &'static Jieba {
 }
 
 /// One query token per word, lowercased and without pure punctuation.
-fn query_terms(query: &str) -> Vec<String> {
+pub(crate) fn query_terms(query: &str) -> Vec<String> {
     let mut seen = HashSet::new();
     jieba()
         .cut(query, true)

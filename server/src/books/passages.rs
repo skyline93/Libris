@@ -237,6 +237,21 @@ pub fn for_section(conn: &Connection, book_id: &str, section_index: i64) -> Resu
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// Text version of a book's passages.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub fn text_version(conn: &Connection, book_id: &str) -> Result<Option<i64>> {
+    Ok(conn
+        .query_row(
+            "SELECT text_version FROM books WHERE id = ?1 AND deleted_at IS NULL",
+            [book_id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 /// One passage by id, for citation resolution.
 pub fn get(conn: &Connection, book_id: &str, passage_id: &str) -> Result<Option<Passage>> {
     Ok(conn
@@ -250,7 +265,7 @@ pub fn get(conn: &Connection, book_id: &str, passage_id: &str) -> Result<Option<
         .optional()?)
 }
 
-fn map_passage(row: &rusqlite::Row<'_>) -> rusqlite::Result<Passage> {
+pub(crate) fn map_passage(row: &rusqlite::Row<'_>) -> rusqlite::Result<Passage> {
     Ok(Passage {
         id: row.get(0)?,
         book_id: row.get(1)?,
