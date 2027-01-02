@@ -52,6 +52,14 @@ cargo run --release
 | `LIBRIS_BIND` | `127.0.0.1:8080` | 服务端监听地址 |
 | `LIBRIS_WEB_DIR` | `./web/dist` | 构建后的 Web 客户端目录 |
 | `LIBRIS_CANONICAL_ORIGIN` | 未设置 | 浏览器必须使用的 origin；其他域名的页面导航会跳转到它 |
+| `LIBRIS_FEATURES_AI` | 关闭 | 暴露助手接口；还需要设置下面的端点 |
+| `LIBRIS_LLM_BASE_URL` | 未设置 | OpenAI 兼容端点，例如 `http://127.0.0.1:11434/v1`；未设置则 AI 关闭 |
+| `LIBRIS_LLM_MODEL` | 设置端点时必填 | 默认模型名 |
+| `LIBRIS_LLM_MODEL_FAST` / `_MID` / `_STRONG` | 默认模型 | 按角色覆盖 |
+| `LIBRIS_LLM_API_KEY` | 未设置 | 端点 Bearer 密钥 |
+| `LIBRIS_EMBED_BASE_URL` | LLM 端点 | 嵌入端点 |
+| `LIBRIS_EMBED_MODEL` | `bge-m3` | 嵌入模型 |
+| `LIBRIS_EMBED_API_KEY` | 未设置 | 嵌入端点 Bearer 密钥 |
 | `RUST_LOG` | `info` | 日志过滤级别 |
 
 前端开发时运行 `pnpm --dir web dev`，Vite 会把 `/api` 代理到 8080 端口的服务端。

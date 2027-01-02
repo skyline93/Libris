@@ -25,6 +25,7 @@ argon2 = "0.6"
 axum-extra = { version = "0.10", features = ["cookie"] }
 cookie = "0.18"
 getrandom = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["json", "http2", "rustls-tls-native-roots"] }
 uuid = { version = "1.26.1", features = ["v7"] }
 zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
 futures-util = "0.3.34"

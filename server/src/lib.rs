@@ -6,6 +6,7 @@ pub mod books;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod llm;
 pub mod reading;
 pub mod routes;
 pub mod search;

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use axum::http::Uri;
 
 use crate::error::{AppError, Result};
+use crate::llm::LlmConfig;
 
 /// Runtime configuration.
 #[derive(Debug, Clone)]
@@ -21,6 +22,10 @@ pub struct Config {
     pub max_upload_mb: u64,
     /// Origin the browser should use, when every other host must redirect to it.
     pub canonical_origin: Option<String>,
+    /// Whether AI endpoints are exposed. Off unless configured on purpose.
+    pub features_ai: bool,
+    /// Inference endpoint, when the user configured one.
+    pub llm: Option<LlmConfig>,
 }
 
 impl Config {
@@ -45,6 +50,8 @@ impl Config {
             Ok(raw) if !raw.trim().is_empty() => Some(parse_canonical_origin(&raw)?),
             _ => None,
         };
+        let features_ai = env_flag("LIBRIS_FEATURES_AI");
+        let llm = LlmConfig::from_env()?;
 
         Ok(Self {
             data_dir,
@@ -52,6 +59,8 @@ impl Config {
             web_dir,
             max_upload_mb,
             canonical_origin,
+            features_ai,
+            llm,
         })
     }
 
@@ -91,6 +100,15 @@ fn parse_canonical_origin(raw: &str) -> Result<String> {
         )));
     }
     Ok(origin.to_string())
+}
+
+fn env_flag(name: &str) -> bool {
+    env::var(name).is_ok_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
 }
 
 fn host_of_origin(origin: &str) -> Option<String> {

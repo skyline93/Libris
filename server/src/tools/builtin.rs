@@ -161,6 +161,8 @@ mod tests {
             web_dir: dir.path().join("web"),
             max_upload_mb: 16,
             canonical_origin: None,
+            features_ai: false,
+            llm: None,
         };
         let state = AppState::new(config).expect("state");
         // Use the test fixture through the public common module is not

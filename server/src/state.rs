@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::auth::Auth;
 use crate::config::Config;
 use crate::db::Db;
+use crate::llm::Llm;
 
 /// State cloned into each request by the router.
 #[derive(Clone)]
@@ -15,6 +16,8 @@ pub struct AppState {
     pub db: Db,
     /// Single-user authentication state.
     pub auth: Auth,
+    /// Inference client, when an endpoint is configured.
+    pub llm: Option<Llm>,
 }
 
 impl AppState {
@@ -26,10 +29,18 @@ impl AppState {
     pub fn new(config: Config) -> crate::error::Result<Self> {
         let db = Db::open(&config.data_dir.join("libris.db"))?;
         let auth = Auth::new(db.clone())?;
+        let llm = match config.llm.clone() {
+            Some(llm) => Some(
+                Llm::new(llm, db.clone())
+                    .map_err(|error| crate::error::AppError::Config(error.to_string()))?,
+            ),
+            None => None,
+        };
         Ok(Self {
             config: Arc::new(config),
             db,
             auth,
+            llm,
         })
     }
 }

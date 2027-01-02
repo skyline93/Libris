@@ -24,6 +24,8 @@ fn state(dir: &TempDir, web_dir: PathBuf) -> AppState {
         web_dir,
         max_upload_mb: 16,
         canonical_origin: None,
+        features_ai: false,
+        llm: None,
     };
     AppState::new(config).expect("state")
 }
