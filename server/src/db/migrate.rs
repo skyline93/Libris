@@ -71,6 +71,10 @@ const MIGRATIONS: &[Migration] = &[
         id: "m102_kb_versions",
         sql: m102_kb_versions(),
     },
+    Migration {
+        id: "m103_jobs",
+        sql: m103_jobs(),
+    },
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -180,6 +184,26 @@ const fn m102_kb_versions() -> &'static str {
        state      TEXT NOT NULL,
        PRIMARY KEY (book_id, version)
      );"
+}
+
+/// Durable work records for knowledge-base builds (AI migration range 100–199).
+///
+/// A unit is `(book, kind, unit, kb_version)`; repeating a finished unit is a
+/// no-op, so an interrupted build resumes instead of starting over.
+const fn m103_jobs() -> &'static str {
+    "CREATE TABLE jobs (
+       id         TEXT PRIMARY KEY,
+       book_id    TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+       kind       TEXT NOT NULL,
+       unit       TEXT NOT NULL,
+       state      TEXT NOT NULL,
+       attempts   INTEGER NOT NULL DEFAULT 0,
+       reason     TEXT,
+       kb_version INTEGER NOT NULL,
+       updated_at INTEGER NOT NULL,
+       UNIQUE (book_id, kind, unit, kb_version)
+     );
+     CREATE INDEX jobs_state ON jobs(book_id, kb_version, state);"
 }
 
 /// Append-only record of user-visible writes.

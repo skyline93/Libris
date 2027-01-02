@@ -7,6 +7,7 @@ pub mod cli;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod kb;
 pub mod llm;
 pub mod reading;
 pub mod routes;

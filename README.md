@@ -81,6 +81,19 @@ is written to `./data` unless `LIBRIS_DATA_DIR` says otherwise.
 For frontend development, run `pnpm --dir web dev`; Vite proxies `/api` to the
 server on port 8080.
 
+When the assistant is enabled, it can read a book before answering about it.
+Build the knowledge layer from a terminal, against the running server:
+
+```sh
+libris process --book <book-id> --estimate          # cost, in calls and tokens
+libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token>
+libris process --book <book-id> --base-url http://127.0.0.1:8080 --token <token> --force
+```
+
+The build writes `data/kb/<book>/<version>/` and switches the active version
+only after the snapshot is complete; the previous version keeps serving until
+then. A token needs the `ai` scope.
+
 ## Deployment
 
 A multi-stage `Dockerfile` and a `docker-compose.yml` with Caddy (automatic
