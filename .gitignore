@@ -25,5 +25,7 @@
 # Repository tooling
 /node_modules/
 
-# Local agent skills (installed per machine)
-/.agents/skills/
+# Local agent skills (installed per machine); the ones the repo ships are listed
+# below and stay tracked.
+/.agents/skills/*
+!/.agents/skills/libris-vps-deploy/
