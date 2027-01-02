@@ -1,9 +1,10 @@
 //! Deciding which mentions are the same entity.
 //!
-//! Exact names and aliases merge. Two names that differ only in punctuation or
-//! spacing but slug to the same token get distinct ids, because a wrong merge
-//! is worse than a duplicate: a duplicate lowers recall, a wrong merge puts one
-//! character's deeds in another's file.
+//! Exact names and aliases merge, and so does a name whose content words are a
+//! subset of a name already seen ("Mira" inside "Mira Voss"). A subset match
+//! can be wrong, so it is only used when exactly one entity matches; anything
+//! ambiguous gets a new id, because a duplicate lowers recall while a wrong
+//! merge puts one character's deeds in another's file.
 
 use std::collections::{HashMap, HashSet};
 
@@ -31,8 +32,12 @@ impl Resolver {
             .map(key)
             .filter(|key| !key.is_empty())
             .collect::<Vec<_>>();
-        if let Some(id) = keys.iter().find_map(|key| self.claimed.get(key)) {
-            let id = id.clone();
+        if let Some(id) = keys
+            .iter()
+            .find_map(|key| self.claimed.get(key))
+            .cloned()
+            .or_else(|| self.unique_subset(name))
+        {
             for key in keys {
                 self.claim(&key, &id);
             }
@@ -54,6 +59,27 @@ impl Resolver {
         self.names.get(&key(name))
     }
 
+    /// A single entity whose content words contain this name's content words.
+    fn unique_subset(&self, name: &str) -> Option<EntityId> {
+        let words = content_words(name);
+        if words.is_empty() {
+            return None;
+        }
+        let mut found: Option<EntityId> = None;
+        for (known, id) in &self.names {
+            let known_words = content_words(known);
+            if !words.is_subset(&known_words) || words.len() == known_words.len() {
+                continue;
+            }
+            match &found {
+                Some(existing) if existing != id => return None,
+                Some(_) => {}
+                None => found = Some(id.clone()),
+            }
+        }
+        found
+    }
+
     fn claim(&mut self, key: &str, id: &EntityId) {
         self.claimed
             .entry(key.to_owned())
@@ -70,6 +96,18 @@ impl Resolver {
         }
         id
     }
+}
+
+/// Words carrying identity, without articles and prepositions.
+fn content_words(name: &str) -> HashSet<String> {
+    const IGNORED: [&str; 6] = ["the", "a", "an", "of", "de", "la"];
+    name.split_whitespace()
+        .map(|word| {
+            word.trim_matches(|ch: char| !ch.is_alphanumeric())
+                .to_lowercase()
+        })
+        .filter(|word| !word.is_empty() && !IGNORED.contains(&word.as_str()))
+        .collect()
 }
 
 /// Lowercase, collapse whitespace and punctuation.
@@ -138,6 +176,33 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(first, "entity:j-doe");
         assert_eq!(second, "entity:j-doe-2");
+    }
+
+    #[test]
+    fn a_name_inside_a_longer_name_merges() {
+        let mut resolver = Resolver::default();
+        let full = resolver.resolve("Mira Voss", &[]);
+        assert_eq!(resolver.resolve("Mira", &[]), full);
+        assert_eq!(resolver.resolve("Old Tam", &[]), "entity:old-tam");
+        assert_eq!(resolver.resolve("Tam", &[]), "entity:old-tam");
+    }
+
+    #[test]
+    fn an_ambiguous_subset_is_not_merged() {
+        let mut resolver = Resolver::default();
+        let first = resolver.resolve("Mira Voss", &[]);
+        let second = resolver.resolve("Mira Holt", &[]);
+        assert_ne!(first, second);
+        let third = resolver.resolve("Mira", &[]);
+        assert_ne!(third, first, "two candidates leave the name unresolved");
+        assert_ne!(third, second);
+    }
+
+    #[test]
+    fn function_words_do_not_create_a_subset() {
+        let mut resolver = Resolver::default();
+        let keeper = resolver.resolve("the harbour master", &[]);
+        assert_ne!(resolver.resolve("the light", &[]), keeper);
     }
 
     #[test]

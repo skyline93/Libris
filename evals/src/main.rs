@@ -141,6 +141,30 @@ fn acceptance(
             "== 0",
             value("spoilers", "spoiler_citations") == Some(0.0),
         ),
+        (
+            "knowledge",
+            "entity_merge_recall",
+            ">= 0.95",
+            value("knowledge", "entity_merge_recall").is_some_and(|rate| rate >= 0.95),
+        ),
+        (
+            "knowledge",
+            "entity_merge_precision",
+            ">= 0.95",
+            value("knowledge", "entity_merge_precision").is_some_and(|rate| rate >= 0.95),
+        ),
+        (
+            "knowledge",
+            "evidence_quote_support",
+            "== 1",
+            value("knowledge", "evidence_quote_support") == Some(1.0),
+        ),
+        (
+            "knowledge",
+            "graph_templates",
+            "== 1",
+            value("knowledge", "graph_templates") == Some(1.0),
+        ),
     ]
 }
 
