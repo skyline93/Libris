@@ -4,6 +4,7 @@
 //! executes on every change. End-to-end grading lives in `run`.
 
 pub mod citations;
+pub mod knowledge;
 pub mod passages;
 pub mod spoilers;
 pub mod tools;
@@ -81,6 +82,7 @@ pub async fn run_all(fixture: &Fixture) -> Vec<ComponentReport> {
         citations::run(),
         passages::run(fixture),
         spoilers::run(fixture),
+        knowledge::run(fixture),
         tools::run(fixture).await,
     ]
 }
