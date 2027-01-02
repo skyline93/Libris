@@ -12,10 +12,8 @@ use jieba_rs::Jieba;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::books::epub_text::{self, SectionText};
-use crate::books::{book_path, repo};
+use crate::books::epub_text::SectionText;
 use crate::error::Result;
-use crate::state::AppState;
 
 /// One matching chapter, with a snippet around the first match.
 #[derive(Debug, Serialize)]
@@ -38,6 +36,8 @@ pub struct SearchHit {
     pub snippet: String,
     /// The first matched query term, used by the reader to find the exact hit.
     pub match_text: String,
+    /// Passage containing the match, once the book has been passage-indexed.
+    pub passage_id: String,
 }
 
 fn jieba() -> &'static Jieba {
@@ -59,7 +59,7 @@ fn query_terms(query: &str) -> Vec<String> {
 
 /// The index form of a text: every jieba token, including sub-words, joined by
 /// spaces.
-fn index_tokens(text: &str) -> String {
+pub(crate) fn index_tokens(text: &str) -> String {
     jieba()
         .cut_for_search(text, true)
         .into_iter()
@@ -115,33 +115,97 @@ pub fn search(conn: &Connection, query: &str, limit: usize) -> Result<Vec<Search
         .join(" AND ");
 
     let mut stmt = conn.prepare(
+        "SELECT passages.book_id, books.title, books.authors, books.cover_ext,
+                passages.section_index, passages.section_href, passages.section_title,
+                passages.text, passages.id
+         FROM passage_fts
+         JOIN passages ON passages.id = passage_fts.passage_id
+         JOIN books ON books.id = passages.book_id AND books.deleted_at IS NULL
+         WHERE passage_fts MATCH ?1
+         ORDER BY bm25(passage_fts, 1.0, 0.0, 0.0, 0.0)
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(
+        params![expression, i64::try_from(limit).unwrap_or(i64::MAX)],
+        |row| {
+            let authors: String = row.get(2)?;
+            let raw: String = row.get(7)?;
+            Ok(SearchHit {
+                book_id: row.get(0)?,
+                book_title: row.get(1)?,
+                book_authors: serde_json::from_str(&authors).unwrap_or_default(),
+                cover_ext: row.get(3)?,
+                section_index: row.get(4)?,
+                section_href: row.get(5)?,
+                section_title: row.get(6)?,
+                snippet: snippet(&raw, &terms),
+                match_text: first_match(&raw, &terms)
+                    .map(|(_, term)| term.to_owned())
+                    .unwrap_or_default(),
+                passage_id: row.get(8)?,
+            })
+        },
+    )?;
+    let mut hits = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    if hits.len() < limit {
+        hits.extend(section_fallback(
+            conn,
+            &expression,
+            &terms,
+            limit - hits.len(),
+        )?);
+    }
+    Ok(hits)
+}
+
+/// Section-level hits for books whose passages have not been rebuilt yet.
+///
+/// A book upgraded from a server without passages still has its `book_text`
+/// rows. Until the background rebuild reaches it, those rows keep search
+/// working; once it does, the passage index answers and this query matches
+/// nothing for that book.
+fn section_fallback(
+    conn: &Connection,
+    expression: &str,
+    terms: &[String],
+    remaining: usize,
+) -> Result<Vec<SearchHit>> {
+    let mut stmt = conn.prepare(
         "SELECT book_text.book_id, books.title, books.authors, books.cover_ext,
                 book_text.section_index, book_text.section_href, book_text.section_title,
                 book_text.raw_text
          FROM book_text
          JOIN books ON books.id = book_text.book_id AND books.deleted_at IS NULL
          WHERE book_text MATCH ?1
+           AND books.text_version < ?2
          ORDER BY bm25(book_text, 0.0, 0.0, 0.0, 0.0, 5.0, 1.0, 0.0)
-         LIMIT ?2",
+         LIMIT ?3",
     )?;
-    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let rows = stmt.query_map(params![expression, limit], |row| {
-        let authors: String = row.get(2)?;
-        let raw: String = row.get(7)?;
-        Ok(SearchHit {
-            book_id: row.get(0)?,
-            book_title: row.get(1)?,
-            book_authors: serde_json::from_str(&authors).unwrap_or_default(),
-            cover_ext: row.get(3)?,
-            section_index: row.get(4)?,
-            section_href: row.get(5)?,
-            section_title: row.get(6)?,
-            snippet: snippet(&raw, &terms),
-            match_text: first_match(&raw, &terms)
-                .map(|(_, term)| term.to_owned())
-                .unwrap_or_default(),
-        })
-    })?;
+    let rows = stmt.query_map(
+        params![
+            expression,
+            crate::books::passages::TEXT_VERSION,
+            i64::try_from(remaining).unwrap_or(i64::MAX)
+        ],
+        |row| {
+            let authors: String = row.get(2)?;
+            let raw: String = row.get(7)?;
+            Ok(SearchHit {
+                book_id: row.get(0)?,
+                book_title: row.get(1)?,
+                book_authors: serde_json::from_str(&authors).unwrap_or_default(),
+                cover_ext: row.get(3)?,
+                section_index: row.get(4)?,
+                section_href: row.get(5)?,
+                section_title: row.get(6)?,
+                snippet: snippet(&raw, terms),
+                match_text: first_match(&raw, terms)
+                    .map(|(_, term)| term.to_owned())
+                    .unwrap_or_default(),
+                passage_id: String::new(),
+            })
+        },
+    )?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
@@ -252,56 +316,6 @@ fn escape(text: &str) -> String {
         }
     }
     out
-}
-
-/// Index books that were imported before search existed.
-///
-/// Runs once at startup in the background and is a no-op when every book is
-/// already indexed.
-pub async fn backfill(state: AppState) {
-    let books = match state
-        .db
-        .conn()
-        .and_then(|conn| repo::unindexed_books(&conn))
-    {
-        Ok(books) => books,
-        Err(error) => {
-            tracing::warn!(%error, "could not look for unindexed books");
-            return;
-        }
-    };
-    if books.is_empty() {
-        return;
-    }
-    tracing::info!(count = books.len(), "indexing books for search");
-
-    for (id, file_hash) in books {
-        let path = book_path(&state.config.data_dir, &file_hash);
-        let sections = tokio::task::spawn_blocking(move || epub_text::sections(&path)).await;
-        let sections = match sections {
-            Ok(Ok(sections)) => sections,
-            Ok(Err(error)) => {
-                tracing::warn!(book_id = %id, %error, "could not extract text");
-                continue;
-            }
-            Err(error) => {
-                tracing::warn!(book_id = %id, %error, "indexing task failed");
-                continue;
-            }
-        };
-
-        let indexed = state.db.conn().and_then(|conn| {
-            let tx = conn.unchecked_transaction()?;
-            index_book(&tx, &id, &sections)?;
-            repo::mark_indexed(&tx, &id)?;
-            tx.commit()?;
-            Ok(())
-        });
-        match indexed {
-            Ok(()) => tracing::info!(book_id = %id, sections = sections.len(), "indexed book"),
-            Err(error) => tracing::warn!(book_id = %id, %error, "could not index book"),
-        }
-    }
 }
 
 #[cfg(test)]

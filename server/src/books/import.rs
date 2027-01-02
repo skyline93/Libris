@@ -8,10 +8,10 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use crate::books::epub_text::SectionText;
-use crate::books::{book_path, cover_path, epub_meta, epub_text, repo};
+use crate::books::{book_path, cover_path, epub_meta, epub_text, indexer, repo};
 use crate::config::Config;
 use crate::error::{AppError, Result};
-use crate::search;
+
 use crate::state::AppState;
 
 /// Result of an import request.
@@ -91,7 +91,7 @@ pub async fn import(
     let stored = (|| {
         let tx = conn.unchecked_transaction()?;
         let book = repo::insert(&tx, &new_book)?;
-        search::index_book(&tx, &book.id, &sections)?;
+        indexer::index_book(&tx, &book.id, &sections)?;
         repo::mark_indexed(&tx, &book.id)?;
         tx.commit()?;
         Ok(book)

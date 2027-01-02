@@ -4,6 +4,7 @@ mod common;
 
 use axum::body::Body;
 use common::{fixture_epub, state};
+use libris_server::books::indexer;
 use libris_server::books::{import, repo};
 use libris_server::search;
 use libris_server::state::AppState;
@@ -70,11 +71,18 @@ async fn backfills_books_that_were_never_indexed() {
     let conn = state.db.conn().expect("conn");
     conn.execute("DELETE FROM book_text WHERE book_id = ?1", [&id])
         .expect("clear index");
-    conn.execute("UPDATE books SET indexed_at = NULL WHERE id = ?1", [&id])
-        .expect("clear marker");
+    conn.execute("DELETE FROM passage_fts WHERE book_id = ?1", [&id])
+        .expect("clear passages");
+    conn.execute("DELETE FROM passages WHERE book_id = ?1", [&id])
+        .expect("clear passages");
+    conn.execute(
+        "UPDATE books SET indexed_at = NULL, text_version = 0 WHERE id = ?1",
+        [&id],
+    )
+    .expect("clear marker");
     drop(conn);
 
-    search::backfill(state.clone()).await;
+    indexer::backfill(state.clone()).await;
 
     let conn = state.db.conn().expect("conn");
     let hits = search::search(&conn, "stormy", 10).expect("search");

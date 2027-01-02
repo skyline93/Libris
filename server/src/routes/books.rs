@@ -24,6 +24,11 @@ pub fn router() -> Router<AppState> {
         .route("/{id}", get(detail).patch(update).delete(remove))
         .route("/{id}/file", get(file))
         .route("/{id}/cover", get(cover))
+        .route("/{id}/passages", get(crate::routes::passages::list))
+        .route(
+            "/{id}/passages/{passage_id}",
+            get(crate::routes::passages::get),
+        )
         .nest("/{id}/progress", progress_router())
 }
 
