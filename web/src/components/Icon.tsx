@@ -24,9 +24,16 @@ export type IconName =
   | "offline"
   | "retry"
   | "expand"
-  | "collapse";
+  | "collapse"
+  | "assistant";
 
 const paths: Record<IconName, ReactNode> = {
+  assistant: (
+    <>
+      <path d="M12 4.5l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" />
+      <path d="M18 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+    </>
+  ),
   sidebar: (
     <>
       <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />

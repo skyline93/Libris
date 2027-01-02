@@ -1,0 +1,79 @@
+/* Reader assistant panel */
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+}
+
+.assistant__body {
+  flex: 1;
+  padding: 12px 16px;
+  overflow-y: auto;
+}
+
+.assistant__status {
+  margin: 0;
+  color: var(--reader-fg, var(--label-2));
+  opacity: 0.7;
+  font-size: 13px;
+}
+
+.assistant__error,
+.assistant__refusal {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--reader-fg, var(--label));
+}
+
+.assistant__error {
+  color: var(--danger);
+}
+
+.assistant__claims {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 0 18px;
+}
+
+.assistant__claim-text {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.assistant__quote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--reader-accent, var(--accent));
+  color: var(--reader-fg, var(--label-2));
+  opacity: 0.8;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.assistant__citation {
+  font-size: 12px;
+}
+
+.assistant__form {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--reader-fg, var(--label)) 14%, transparent);
+}
+
+.assistant__input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--reader-fg, var(--label)) 18%, transparent);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+}

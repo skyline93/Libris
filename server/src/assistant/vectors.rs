@@ -12,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use super::Scope;
 use crate::books::passages::{self, Passage};
 use crate::error::Result;
-use crate::state::now_ms;
+use crate::state::{AppState, now_ms};
 
 /// Smallest cosine similarity a vector hit must reach.
 ///
@@ -136,6 +136,46 @@ pub fn search(
     });
     hits.truncate(limit);
     Ok(hits)
+}
+
+/// Embed every passage of a book that has no vector for the configured model.
+///
+/// Returns the number of passages embedded; zero when no model is configured
+/// or every passage already has a vector.
+///
+/// # Errors
+///
+/// Returns an error when passages cannot be read or stored, or when the
+/// embedding endpoint fails.
+pub async fn embed_missing(state: &AppState, book_id: &str) -> Result<usize> {
+    let Some(llm) = state.llm.as_ref() else {
+        return Ok(0);
+    };
+    let model = llm.embedding_model().to_owned();
+    let pending = {
+        let conn = state.db.conn()?;
+        missing(&conn, book_id, &model)?
+    };
+    if pending.is_empty() {
+        return Ok(0);
+    }
+
+    let mut embedded = 0;
+    for batch in pending.chunks(16) {
+        let texts = batch
+            .iter()
+            .map(|passage| passage.text.clone())
+            .collect::<Vec<_>>();
+        let result = llm.embed(&texts).await?;
+        let conn = state.db.conn()?;
+        let tx = conn.unchecked_transaction()?;
+        for (passage, vector) in batch.iter().zip(result.vectors) {
+            store(&tx, &passage.id, &result.model, &vector)?;
+        }
+        tx.commit()?;
+        embedded += batch.len();
+    }
+    Ok(embedded)
 }
 
 /// Whether a passage already has a vector for a model.

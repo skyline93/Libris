@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type HighlightColor } from "../api/client";
+import { useClientConfig } from "../api/queries";
+import { AssistantDrawer } from "../assistant/AssistantDrawer";
 import { errorText } from "../i18n/errors";
 import { nextTimestamp } from "../store/clock";
 import { deleteAnnotation, saveAnnotation } from "../store/mutations";
@@ -35,6 +37,7 @@ export function ReaderPage() {
   const from = params.get("from");
   const backTo = from?.startsWith("/library") ? from : null;
   const book = useQuery({ queryKey: ["book", id], queryFn: () => api.book(id) });
+  const clientConfig = useClientConfig();
   const progress = useQuery({ queryKey: ["progress", id], queryFn: () => api.progress(id) });
   const annotationsQuery = useQuery({
     queryKey: ["annotations", id],
@@ -82,6 +85,7 @@ export function ReaderPage() {
 
   const [showToc, setShowToc] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [showAssistant, setShowAssistant] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const fullscreen = useFullscreen();
   const saver = useProgressSaver(id);
@@ -165,7 +169,12 @@ export function ReaderPage() {
   useReaderKeys(controller, closeOverlays);
 
   const overlayOpen =
-    showToc || showNotes || appearanceOpen || selection !== null || activeAnnotation !== null;
+    showToc ||
+    showNotes ||
+    showAssistant ||
+    appearanceOpen ||
+    selection !== null ||
+    activeAnnotation !== null;
   const {
     visible: chromeVisible,
     toggle: toggleChrome,
@@ -224,17 +233,27 @@ export function ReaderPage() {
         fullscreenSupported={fullscreen.supported}
         tocOpen={showToc}
         notesOpen={showNotes}
+        assistantOpen={showAssistant}
+        assistantAvailable={Boolean(clientConfig.data?.features.ai)}
         theme={theme}
         onToggleBookmark={toggleBookmark}
         onTogglePin={() => void togglePin()}
+        onToggleAssistant={() => {
+          setShowAssistant((open) => !open);
+          setShowToc(false);
+          setShowNotes(false);
+          setAppearanceOpen(false);
+        }}
         onToggleToc={() => {
           setShowToc((open) => !open);
           setShowNotes(false);
+          setShowAssistant(false);
           setAppearanceOpen(false);
         }}
         onToggleNotes={() => {
           setShowNotes((open) => !open);
           setShowToc(false);
+          setShowAssistant(false);
           setAppearanceOpen(false);
         }}
         onToggleFullscreen={fullscreen.toggle}
@@ -250,6 +269,7 @@ export function ReaderPage() {
           if (open) {
             setShowToc(false);
             setShowNotes(false);
+            setShowAssistant(false);
           }
         }}
       />
@@ -284,6 +304,16 @@ export function ReaderPage() {
               setShowToc(false);
             }}
             onClose={() => setShowToc(false)}
+          />
+        )}
+        {showAssistant && (
+          <AssistantDrawer
+            bookId={id}
+            onJump={(href) => {
+              void controller.goTo(href);
+              setShowAssistant(false);
+            }}
+            onClose={() => setShowAssistant(false)}
           />
         )}
         {showNotes && (

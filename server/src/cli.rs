@@ -1,0 +1,138 @@
+//! Small command-line entry points.
+//!
+//! `libris ask` is the public, stable interface the eval harness drives. It
+//! talks to a running server over HTTP, so it exercises the same path a client
+//! does and needs no access to server internals.
+
+use std::env;
+
+use crate::error::{AppError, Result};
+
+const USAGE: &str = "usage: libris ask --book <id> --question <text> \
+                     [--base-url <url>] [--token <bearer>]";
+
+/// Run the `ask` subcommand.
+///
+/// # Errors
+///
+/// Returns a configuration error for bad arguments and a request error when
+/// the server reports one.
+pub async fn ask(args: &[String]) -> Result<()> {
+    let mut book = None;
+    let mut question = None;
+    let mut base_url = env::var("LIBRIS_BASE_URL").ok();
+    let mut token = env::var("LIBRIS_TOKEN").ok();
+
+    let mut index = 0;
+    while index < args.len() {
+        let value = args.get(index + 1).cloned().ok_or_else(usage)?;
+        match args[index].as_str() {
+            "--book" => book = Some(value),
+            "--question" => question = Some(value),
+            "--base-url" => base_url = Some(value),
+            "--token" => token = Some(value),
+            other => {
+                return Err(AppError::Config(format!(
+                    "unknown argument {other}\n{USAGE}"
+                )));
+            }
+        }
+        index += 2;
+    }
+
+    let book = book.ok_or_else(usage)?;
+    let question = question.ok_or_else(usage)?;
+    let base_url = base_url
+        .map(|url| url.trim_end_matches('/').to_owned())
+        .ok_or_else(|| AppError::Config("set --base-url or LIBRIS_BASE_URL".to_owned()))?;
+
+    let client = reqwest::Client::new();
+    let mut request = client
+        .post(format!("{base_url}/api/ai/chat"))
+        .header("X-Libris-Request", "1")
+        .header("X-Libris-Api", "1")
+        .header("Accept", "text/event-stream")
+        .json(&serde_json::json!({ "book_id": book, "question": question }));
+    if let Some(token) = token {
+        request = request.bearer_auth(token);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| AppError::Config(format!("cannot reach {base_url}: {error}")))?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        return Err(AppError::Config(format!(
+            "the server answered {status}: {body}"
+        )));
+    }
+    let body = response
+        .text()
+        .await
+        .map_err(|error| AppError::Config(format!("cannot read the answer: {error}")))?;
+
+    if let Some(answer) = answer_from_sse(&body) {
+        println!("{answer}");
+        return Ok(());
+    }
+    if let Some(error) = error_from_sse(&body) {
+        return Err(AppError::Config(error));
+    }
+    Err(AppError::Config(
+        "the server closed the stream without an answer".to_owned(),
+    ))
+}
+
+fn usage() -> AppError {
+    AppError::Config(USAGE.to_owned())
+}
+
+/// Extract the payload of the `answer` event from an SSE body.
+#[must_use]
+pub fn answer_from_sse(body: &str) -> Option<String> {
+    event_data(body, "answer")
+}
+
+/// Extract the payload of the `error` event from an SSE body.
+#[must_use]
+pub fn error_from_sse(body: &str) -> Option<String> {
+    event_data(body, "error")
+}
+
+fn event_data(body: &str, wanted: &str) -> Option<String> {
+    let mut current = String::new();
+    for line in body.lines() {
+        if let Some(event) = line.strip_prefix("event:") {
+            event.trim().clone_into(&mut current);
+        } else if let Some(data) = line.strip_prefix("data:")
+            && current == wanted
+        {
+            return Some(data.trim_start().to_owned());
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_answer_event() {
+        let body = "event: status\ndata: {\"state\":\"retrieving\"}\n\n\
+                    event: answer\ndata: {\"claims\":[]}\n\n";
+        assert_eq!(answer_from_sse(body).as_deref(), Some("{\"claims\":[]}"));
+        assert!(error_from_sse(body).is_none());
+    }
+
+    #[test]
+    fn reads_the_error_event() {
+        let body = "event: error\ndata: {\"code\":\"model_unavailable\"}\n\n";
+        assert_eq!(
+            error_from_sse(body).as_deref(),
+            Some("{\"code\":\"model_unavailable\"}")
+        );
+        assert!(answer_from_sse(body).is_none());
+    }
+}

@@ -174,6 +174,9 @@ pub trait Provider: Send + Sync {
 
     /// Embed a batch of texts.
     fn embed<'a>(&'a self, texts: &'a [String]) -> BoxFuture<'a, Result<Embedded, LlmError>>;
+
+    /// Name of the embedding model, used as the vector-cache key.
+    fn embedding_model(&self) -> &str;
 }
 
 /// A provider plus the budget ledger it reports to.
@@ -211,6 +214,12 @@ impl Llm {
         let generated = self.provider.generate(&request).await?;
         self.record(&generated.model, &stage, &generated.usage);
         Ok(generated)
+    }
+
+    /// Name of the embedding model in use.
+    #[must_use]
+    pub fn embedding_model(&self) -> &str {
+        self.provider.embedding_model()
     }
 
     /// Embed texts and record their usage.

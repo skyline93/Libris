@@ -8,12 +8,15 @@ import { mkdtemp, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { startMockLlm } from "./mock-llm.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 const port = process.env.LIBRIS_E2E_PORT ?? "8091";
 const base = `http://127.0.0.1:${port}`;
+const mockPort = Number(process.env.LIBRIS_E2E_MOCK_PORT ?? Number(port) + 1);
 const dataDir = await mkdtemp(path.join(tmpdir(), "libris-e2e-"));
+const mockLlm = await startMockLlm(mockPort);
 export const E2E_SECRET = process.env.LIBRIS_E2E_PASSWORD ?? "e2e-test-secret";
 
 const candidates = [
@@ -46,6 +49,10 @@ const child = spawn(binary, [], {
     LIBRIS_WEB_DIR: path.join(root, "web/dist"),
     LIBRIS_BIND: `127.0.0.1:${port}`,
     LIBRIS_PASSWORD: E2E_SECRET,
+    LIBRIS_FEATURES_AI: "1",
+    LIBRIS_LLM_BASE_URL: `http://127.0.0.1:${mockPort}/v1`,
+    LIBRIS_LLM_MODEL: "mock-chat",
+    LIBRIS_EMBED_MODEL: "mock-embed",
     RUST_LOG: process.env.RUST_LOG ?? "warn",
   },
 });
@@ -56,6 +63,7 @@ async function stop(code = 0) {
     return;
   }
   stopping = true;
+  mockLlm.close();
   child.kill("SIGTERM");
   await new Promise((resolve) => child.once("exit", resolve));
   await rm(dataDir, { recursive: true, force: true });

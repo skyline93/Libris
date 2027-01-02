@@ -56,11 +56,13 @@ pub enum Caller {
 impl Caller {
     /// Whether the caller may perform a request with this method.
     #[must_use]
-    pub fn allows(&self, method: &Method) -> bool {
+    pub fn allows(&self, method: &Method, path: &str) -> bool {
         match self {
             Self::Session { .. } => true,
             Self::Token { scopes, .. } => {
-                let needed = if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+                let needed = if path.starts_with("/api/ai/") {
+                    Scope::Ai
+                } else if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
                     Scope::Read
                 } else {
                     Scope::Write
@@ -255,7 +257,7 @@ pub async fn require(
         Ok(caller) => caller,
         Err(error) => return error.into_response(),
     };
-    if !caller.allows(request.method()) {
+    if !caller.allows(request.method(), request.uri().path()) {
         return AppError::forbidden("insufficient_scope", "no").into_response();
     }
     request.extensions_mut().insert(caller);
@@ -307,14 +309,21 @@ mod tests {
             id: "t".into(),
             scopes: vec![Scope::Read],
         };
-        assert!(read_only.allows(&Method::GET));
-        assert!(!read_only.allows(&Method::POST));
+        assert!(read_only.allows(&Method::GET, "/api/books"));
+        assert!(!read_only.allows(&Method::POST, "/api/books"));
+        assert!(!read_only.allows(&Method::POST, "/api/ai/chat"));
         let writer = Caller::Token {
             id: "t".into(),
             scopes: vec![Scope::Read, Scope::Write],
         };
-        assert!(writer.allows(&Method::DELETE));
+        assert!(writer.allows(&Method::DELETE, "/api/books"));
+        assert!(!writer.allows(&Method::POST, "/api/ai/chat"));
+        let ai = Caller::Token {
+            id: "a".into(),
+            scopes: vec![Scope::Ai],
+        };
+        assert!(ai.allows(&Method::POST, "/api/ai/chat"));
         let session = Caller::Session { id: "s".into() };
-        assert!(session.allows(&Method::PATCH));
+        assert!(session.allows(&Method::PATCH, "/api/books"));
     }
 }

@@ -1,5 +1,6 @@
 //! HTTP routes: JSON API under `/api`, the built frontend for everything else.
 
+mod ai;
 mod annotations;
 mod books;
 mod collections;
@@ -166,6 +167,7 @@ pub fn router(state: AppState) -> Router {
         .nest("/books", books::router())
         .nest("/collections", collections::router())
         .nest("/auth", auth::protected_router())
+        .merge(ai::router())
         .merge(annotations::router())
         .merge(search::router())
         .merge(stats::router())

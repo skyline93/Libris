@@ -5,7 +5,9 @@
 //! passages that passed [`Scope`](scope::Scope).
 
 pub mod citation;
+pub mod claims;
 pub mod fusion;
+pub mod grounded;
 pub mod retrieval;
 pub mod scope;
 pub mod vectors;
