@@ -11,6 +11,8 @@ use serde::Deserialize;
 use crate::books::annotations::{self, Annotation, Outcome};
 use crate::books::export::{self, Format};
 use crate::books::repo;
+use crate::db::change_log::{Change, Op};
+use crate::db::write as db_write;
 use crate::error::{AppError, Result};
 use crate::state::AppState;
 
@@ -45,10 +47,28 @@ async fn upsert(
             "body id does not match the path",
         ));
     }
-    annotation.id = id;
+    annotation.id.clone_from(&id);
 
     let conn = state.db.conn()?;
-    match annotations::upsert(&conn, annotation)? {
+    let outcome = db_write::write(&conn, |tx| {
+        let before = annotations::get(tx, &id)?;
+        let outcome = annotations::upsert(tx, annotation)?;
+        let changes = match &outcome {
+            Outcome::Saved(stored)
+                if before.as_ref().map(|row| row.updated_at) != Some(stored.updated_at) =>
+            {
+                vec![Change::new(
+                    "annotation",
+                    &id,
+                    Op::Update,
+                    stored.updated_at,
+                )]
+            }
+            _ => Vec::new(),
+        };
+        Ok((outcome, changes))
+    })?;
+    match outcome {
         Outcome::Saved(stored) => Ok((StatusCode::OK, Json(stored)).into_response()),
         Outcome::Stale(current) => Ok((
             StatusCode::CONFLICT,
@@ -63,7 +83,17 @@ async fn upsert(
 
 async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode> {
     let conn = state.db.conn()?;
-    if annotations::soft_delete(&conn, &id)? {
+    let now = crate::state::now_ms();
+    let removed = db_write::write(&conn, |tx| {
+        let removed = annotations::soft_delete(tx, &id)?;
+        let changes = if removed {
+            vec![Change::new("annotation", &id, Op::Delete, now)]
+        } else {
+            Vec::new()
+        };
+        Ok((removed, changes))
+    })?;
+    if removed {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::not_found("annotation not found"))

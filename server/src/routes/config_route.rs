@@ -15,6 +15,10 @@ pub struct ClientConfig {
     pub server_time: i64,
     /// Origin the browser must use, or `None` when any host is accepted.
     pub canonical_origin: Option<String>,
+    /// Version of the JSON API this server speaks.
+    pub api_version: u32,
+    /// Oldest client API version the server still accepts.
+    pub min_client_version: u32,
     /// Optional features the server exposes.
     pub features: Features,
 }
@@ -34,6 +38,8 @@ pub async fn config(State(state): State<AppState>) -> Json<ClientConfig> {
         version: env!("CARGO_PKG_VERSION"),
         server_time: now_ms(),
         canonical_origin: state.config.canonical_origin.clone(),
+        api_version: crate::routes::API_VERSION,
+        min_client_version: crate::routes::MIN_CLIENT_VERSION,
         features: Features {
             ai: false,
             notes: false,

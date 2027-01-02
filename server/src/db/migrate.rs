@@ -55,6 +55,10 @@ const MIGRATIONS: &[Migration] = &[
         id: "m005_passages",
         sql: m005_passages(),
     },
+    Migration {
+        id: "m006_change_log",
+        sql: m006_change_log(),
+    },
 ];
 
 /// Single-user authentication: the password hash, browser sessions and
@@ -116,6 +120,22 @@ const fn m005_passages() -> &'static str {
        section_index UNINDEXED,
        tokenize = 'unicode61 remove_diacritics 2'
      );"
+}
+
+/// Append-only record of user-visible writes.
+///
+/// Every library write adds a row in the same transaction. There is no sync
+/// endpoint yet; the table exists so a future client can catch up without a
+/// second write path appearing in the repositories.
+const fn m006_change_log() -> &'static str {
+    "CREATE TABLE change_log (
+       seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+       entity     TEXT NOT NULL,
+       id         TEXT NOT NULL,
+       op         TEXT NOT NULL,
+       updated_at INTEGER NOT NULL
+     );
+     CREATE INDEX change_log_entity ON change_log(entity, id);"
 }
 
 const fn m002_book_section_count() -> &'static str {

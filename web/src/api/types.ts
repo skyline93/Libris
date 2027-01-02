@@ -8,6 +8,10 @@ export interface ClientConfig {
   version: string;
   server_time: number;
   canonical_origin: string | null;
+  /** Version of the JSON API this server speaks. */
+  api_version: number;
+  /** Oldest client API version the server still accepts. */
+  min_client_version: number;
   features: { ai: boolean; notes: boolean };
 }
 
