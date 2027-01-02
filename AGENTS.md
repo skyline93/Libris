@@ -56,7 +56,9 @@ The server serves `web/dist` at `/` and the JSON API under `/api`.
   No GPL, AGPL, LGPL or MPL dependencies.
 - The client owns rendering and interaction; the server is the source of truth
   for books, metadata, annotations and progress.
-- Never add telemetry or calls to third-party services.
+- No telemetry. Never call a third-party service implicitly: every inference
+  endpoint (LLM or embedding) must be explicitly configured by the user, and
+  local endpoints are the recommended default.
 
 ## Design references
 
