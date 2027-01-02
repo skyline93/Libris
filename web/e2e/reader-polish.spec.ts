@@ -35,6 +35,18 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
   await openReader(page, book.id);
   await settleReaderLayout(page);
 
+  interface StoredAnnotation {
+    id: string;
+    kind: string;
+    cfi: string;
+    note: string | null;
+    deleted_at: number | null;
+  }
+  const annotations = async (): Promise<StoredAnnotation[]> =>
+    (await (await page.request.get(`/api/books/${book.id}/annotations`)).json()).annotations;
+  // Earlier specs share the book, so only the highlight this test creates counts.
+  const before = new Set((await annotations()).map((annotation) => annotation.id));
+
   // selectionchange alone (touch handles / keyboard selection) must open the popover.
   const picked = await page.evaluate(() => {
     const view = document.querySelector("foliate-view");
@@ -101,30 +113,40 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
     await page.evaluate(() => Boolean(document.activeElement?.closest(".selection"))),
   ).toBe(true);
   await page.locator(".selection__dot").first().click();
-  await page.waitForTimeout(700);
-
-  const annotations = async () =>
-    (await (await page.request.get(`/api/books/${book.id}/annotations`)).json()).annotations;
+  await expect
+    .poll(async () =>
+      (await annotations()).some(
+        (annotation) => annotation.kind === "highlight" && !before.has(annotation.id),
+      ),
+    )
+    .toBe(true);
   const highlight = (await annotations()).find(
-    (annotation: { kind: string }) => annotation.kind === "highlight",
+    (annotation) => annotation.kind === "highlight" && !before.has(annotation.id),
   );
   expect(highlight).toBeDefined();
-  await settleReaderLayout(page);
-
-  const point = await page.evaluate(() => {
-    const view = document.querySelector("foliate-view");
-    const content = view?.renderer?.getContents?.()[0];
-    const rect = content?.overlayer?.element?.querySelector("rect");
-    if (!rect) {
-      return null;
-    }
-    const box = rect.getBoundingClientRect();
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  });
-  expect(point).not.toBeNull();
-  if (!point) {
+  if (!highlight) {
     return;
   }
+
+  // Click the highlighted text itself. The overlayer can hold highlights from
+  // other specs, so resolve this annotation's own CFI instead of taking the
+  // first painted rect.
+  const pointFor = async (cfi: string) =>
+    page.evaluate(async (value) => {
+      const view = document.querySelector("foliate-view");
+      const resolved = await view.resolveNavigation(value);
+      const content = view.renderer.getContents().find((entry) => entry.index === resolved.index);
+      const range = resolved.anchor(content.doc);
+      const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+      const frame = content.doc.defaultView.frameElement.getBoundingClientRect();
+      return {
+        x: frame.left + rect.left + rect.width / 2,
+        y: frame.top + rect.top + rect.height / 2,
+      };
+    }, cfi);
+
+  await settleReaderLayout(page);
+  const point = await pointFor(highlight.cfi);
   await page.mouse.click(point.x, point.y);
   await expect(page.locator(".annotation")).toBeVisible();
   expect(
@@ -133,26 +155,15 @@ test("highlight editor edits a note and deletes the highlight", async ({ page })
   await page.locator(".annotation textarea").fill("Updated note");
   await page.locator(".annotation .selection__button--primary").click();
   await expect
-    .poll(async () => (await annotations()).find((item: { id: string }) => item.id === highlight.id)?.note)
+    .poll(async () => (await annotations()).find((item) => item.id === highlight.id)?.note)
     .toBe("Updated note");
 
-  const reopen = await page.evaluate(() => {
-    const view = document.querySelector("foliate-view");
-    const content = view?.renderer?.getContents?.()[0];
-    const rect = content?.overlayer?.element?.querySelector("rect");
-    if (!rect) {
-      return null;
-    }
-    const box = rect.getBoundingClientRect();
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  });
-  if (reopen) {
-    await page.mouse.click(reopen.x, reopen.y);
-  }
+  const reopen = await pointFor(highlight.cfi);
+  await page.mouse.click(reopen.x, reopen.y);
   await expect(page.locator(".annotation")).toBeVisible();
   await page.locator(".annotation .selection__button").first().click();
   await expect
-    .poll(async () => (await annotations()).find((item: { id: string }) => item.id === highlight.id)?.deleted_at)
+    .poll(async () => (await annotations()).find((item) => item.id === highlight.id)?.deleted_at)
     .not.toBeNull();
 });
 

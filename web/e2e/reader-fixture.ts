@@ -52,7 +52,10 @@ export async function seedReader(request: APIRequestContext): Promise<Book> {
 export async function openReader(page: Page, id: string) {
   await page.goto(`/books/${id}/read`);
   await page.waitForSelector("foliate-view");
-  await page.waitForTimeout(1500);
+  // The controller only reports ready after the opening navigation and layout
+  // are applied; a fixed delay races that on a slow runner.
+  await page.waitForFunction(() => !document.querySelector(".reader__loading"));
+  await page.waitForTimeout(300);
 }
 
 /**
