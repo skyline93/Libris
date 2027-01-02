@@ -8,6 +8,7 @@ pub mod answer;
 pub mod citation;
 pub mod claims;
 pub mod fusion;
+pub mod graph;
 pub mod grounded;
 pub mod retrieval;
 pub mod selection;

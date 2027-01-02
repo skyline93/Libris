@@ -66,7 +66,7 @@ pub async fn answer(state: &AppState, request: AskRequest) -> Result<GroundedAns
     let vector = vectors::search(&conn, llm.embedding_model(), &query, &scope, RETRIEVE_LIMIT)?;
     let mut fused = fusion::fuse(&keyword, &vector, CONTEXT_LIMIT);
     fused = pin(fused, pinned.as_ref());
-    let story = story_context(state, &conn, &request, &scope, &mut fused)?;
+    knowledge_context(state, &request, &scope, &mut fused).await?;
     if fused.is_empty() {
         return Ok(GroundedAnswer::refused(
             &request,
@@ -90,7 +90,6 @@ pub async fn answer(state: &AppState, request: AskRequest) -> Result<GroundedAns
         return Ok(GroundedAnswer::refused(&request, &scope, reason));
     }
 
-    let _ = story;
     let survivors = claims::screen(reply, &fused, version, &scope);
     if survivors.is_empty() {
         return Ok(GroundedAnswer::refused(
@@ -121,30 +120,38 @@ pub async fn answer(state: &AppState, request: AskRequest) -> Result<GroundedAns
     })
 }
 
-/// Add passages referenced by the visible story map to the context.
+/// Add passages from the knowledge layer to the context.
 ///
-/// The map is context, not evidence: it contributes passages, and a claim that
-/// cites one of them is validated like any other.
-fn story_context(
+/// Two sources, both optional: the visible story map (beats from the last two
+/// chapters and cards for entities the question names) and one graph query
+/// chosen by the model from the templates. Neither is evidence; they add
+/// passages, and a claim citing one is validated like any other.
+async fn knowledge_context(
     state: &AppState,
-    conn: &rusqlite::Connection,
     request: &AskRequest,
     scope: &Scope,
     fused: &mut Vec<Fused>,
-) -> Result<Option<super::story::StoryContext>> {
+) -> Result<()> {
     let store = crate::store::SnapshotStore::new(&state.config.data_dir, state.db.clone());
     let version = store.active(&request.book_id)?;
     if !version.exists() {
-        return Ok(None);
+        return Ok(());
     }
     let graph = store.open_graph(&request.book_id, version)?;
-    let named = super::story::named_entities(graph.as_ref(), &request.question, scope)?;
-    let context = super::story::context(conn, &request.book_id, version, scope, &named)?;
+
+    // Read the story map before the model call, so no connection is held
+    // across an await.
+    let (named, story_passages) = {
+        let conn = state.db.conn()?;
+        let named = super::story::named_entities(graph.as_ref(), &request.question, scope)?;
+        let map = super::story::context(&conn, &request.book_id, version, scope, &named)?;
+        (named, map.passages)
+    };
     let mut ids = fused
         .iter()
         .map(|hit| hit.passage.id.clone())
         .collect::<std::collections::HashSet<_>>();
-    for passage in &context.passages {
+    for passage in &story_passages {
         if ids.insert(passage.id.clone()) {
             fused.push(Fused {
                 passage: passage.clone(),
@@ -154,7 +161,27 @@ fn story_context(
             });
         }
     }
-    Ok(Some(context))
+
+    let query = super::graph::select(state, &request.question, &named, scope).await?;
+    let Some(query) = query else {
+        return Ok(());
+    };
+    let edges = graph.run(&query, scope)?;
+    let passages = {
+        let conn = state.db.conn()?;
+        super::graph::evidence(&conn, &request.book_id, &edges)?
+    };
+    for passage in passages {
+        if ids.insert(passage.id.clone()) {
+            fused.push(Fused {
+                passage,
+                score: 0.5,
+                keyword_rank: None,
+                vector_rank: None,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn supported_claims(
