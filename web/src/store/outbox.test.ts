@@ -191,4 +191,55 @@ describe("outbox queue", () => {
     }
     expect(await (await getDb()).count("outbox")).toBe(0);
   });
+
+  it("records a network failure and waits before the next automatic attempt", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    await enqueue({ method: "PUT", path: "/api/books/b1/progress", body: progressUpdate("x", 10) });
+    await flushOutbox();
+
+    const ops = await (await getDb()).getAll("outbox");
+    expect(ops).toHaveLength(1);
+    expect(ops[0]?.dead).toBe(false);
+    expect(ops[0]?.attempts).toBe(1);
+    expect(ops[0]?.error).toBe("Failed to fetch");
+    expect(ops[0]?.nextAttemptAt).toBeGreaterThan(Date.now());
+    expect(useOutbox.getState().lastError).toBe("Failed to fetch");
+    expect(useOutbox.getState().nextRetryAt).toBe(ops[0]?.nextAttemptAt);
+
+    // A normal flush during the backoff sends nothing.
+    fetchMock.mockClear();
+    await flushOutbox();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // A forced flush ignores the backoff and clears it.
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ...progressUpdate("x", 0), last_opened_at: 1 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await flushOutbox({ force: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await (await getDb()).count("outbox")).toBe(0);
+    expect(useOutbox.getState().lastError).toBeNull();
+    expect(useOutbox.getState().nextRetryAt).toBeNull();
+  });
+
+  it("treats a timed-out request as a retryable failure", async () => {
+    fetchMock.mockImplementation((_path: string, init: RequestInit) => {
+      // The replay layer must bound the request with an abort signal.
+      expect(init.signal).toBeDefined();
+      return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
+    });
+
+    await enqueue({ method: "PUT", path: "/api/books/b1/progress", body: progressUpdate("x", 10) });
+    await flushOutbox();
+
+    const ops = await (await getDb()).getAll("outbox");
+    expect(ops[0]?.dead).toBe(false);
+    expect(ops[0]?.error).toBe("request timed out");
+    expect(ops[0]?.nextAttemptAt).toBeGreaterThan(0);
+  });
 });

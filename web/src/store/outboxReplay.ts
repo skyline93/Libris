@@ -67,13 +67,30 @@ export function applyConflict(op: OutboxOp, body: unknown) {
 
 export type SendResult = "removed" | "kept" | "stop";
 
-async function scheduleRetry(op: OutboxOp): Promise<SendResult> {
+/** Upper bound for one replay request; a hung socket must not wedge the queue. */
+export const OUTBOX_TIMEOUT_MS = 20_000;
+
+function failureMessage(error: unknown): string {
+  if (
+    error instanceof DOMException &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
+  ) {
+    return "request timed out";
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return "network request failed";
+}
+
+async function scheduleRetry(op: OutboxOp, message: string): Promise<SendResult> {
   const attempts = op.attempts + 1;
   const db = await getDb();
   await db.put("outbox", {
     ...op,
     attempts,
     nextAttemptAt: Date.now() + retryDelay(attempts),
+    error: message,
   });
   return "stop";
 }
@@ -90,13 +107,18 @@ export async function sendOp(op: OutboxOp): Promise<SendResult> {
 
   let response: Response;
   try {
+    const signal =
+      typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(OUTBOX_TIMEOUT_MS)
+        : undefined;
     response = await fetch(op.path, {
       method: op.method,
       headers,
       body: op.body === undefined ? undefined : JSON.stringify(op.body),
+      signal,
     });
-  } catch {
-    return scheduleRetry(op);
+  } catch (error) {
+    return scheduleRetry(op, failureMessage(error));
   }
 
   const db = await getDb();
@@ -135,5 +157,5 @@ export async function sendOp(op: OutboxOp): Promise<SendResult> {
     return "kept";
   }
 
-  return scheduleRetry(op);
+  return scheduleRetry(op, `HTTP ${response.status}`);
 }
