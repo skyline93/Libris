@@ -23,8 +23,9 @@ EPUB books in the browser.
 - `web/` — Vite, React, react-router, TanStack Query, zustand, Biome.
   The reader lives in `web/src/reader/`; `FoliateView` is the only file that
   talks to the engine directly.
-- `vendor/foliate-js` — the reading engine, pinned as a git submodule. Clone
-  with `--recurse-submodules` and bump the pin deliberately.
+- `vendor/foliate-js` — the reading engine, vendored from upstream (see
+  `vendor/foliate-js/VENDORED.md` for the revision and local changes). Edit it
+  in tree and keep the record there when the upstream revision changes.
 - `docs/` — public project documentation only. Design and process documents go
   in `docs/decisions/`, which is not tracked.
 
