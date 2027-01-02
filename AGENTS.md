@@ -19,7 +19,10 @@ Libris is a self-hosted, local-first ebook reader. A Rust server owns the data
 EPUB books in the browser.
 
 - `server/` — axum HTTP server, SQLite via rusqlite, migrations under
-  `server/src/db/migrate.rs`.
+  `server/src/db/migrate.rs`. The knowledge layer sits behind `server/src/store/`:
+  the catalog is SQLite, snapshots are immutable files under `data/kb/`, and
+  the graph and vector engines are selected by Cargo feature while the memory
+  implementation stays the default.
 - `web/` — Vite, React, react-router, TanStack Query, zustand, Biome.
   The reader lives in `web/src/reader/`; `FoliateView` is the only file that
   talks to the engine directly.

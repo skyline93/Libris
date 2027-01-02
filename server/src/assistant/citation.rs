@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 
-use super::Scope;
+use crate::store::Scope;
 
 /// Longest quote accepted, in characters.
 pub const MAX_QUOTE_CHARS: usize = 4_000;

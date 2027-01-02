@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::scope::Scope;
+use crate::store::Scope;
 
 /// A question about one book.
 #[derive(Debug, Clone, Deserialize)]

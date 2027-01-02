@@ -1,9 +1,9 @@
 //! What a request is allowed to see.
 //!
-//! Every retrieval function takes a `Scope`. A single-book scope with a
-//! section cap is what stage 2 builds; the shape already carries several books
-//! and per-book caps so the signature does not change when cross-book reading
-//! arrives.
+//! Every query against the catalog, the graph and the vectors takes a
+//! `Scope`. A single-book scope with a section cap is what the assistant
+//! builds today; the shape already carries several books and per-book caps so
+//! the signature does not change when cross-book reading arrives.
 //!
 //! Spoiler protection is a property of this type: a request for a reader at
 //! section 7 can never name section 8 in a query.

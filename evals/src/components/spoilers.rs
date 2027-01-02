@@ -2,7 +2,7 @@
 //! reader's position, for any position and any query.
 
 use libris_server::assistant::retrieval;
-use libris_server::assistant::scope::Scope;
+use libris_server::store::Scope;
 use libris_server::assistant::vectors;
 use libris_server::books::{passages, progress};
 use libris_server::state::now_ms;
