@@ -42,13 +42,14 @@ Requirements: a recent Rust toolchain (see `rust-version` in `Cargo.toml`) and,
 for the web client, Node.js 22 or later with pnpm.
 
 ```sh
-git clone --recurse-submodules git@github.com:skyline93/Libris.git
+git clone git@github.com:skyline93/Libris.git
 cd Libris
 pnpm --dir web install
 ```
 
 The reading engine, [foliate-js](https://github.com/johnfactotum/foliate-js), is
-pinned as a git submodule under `vendor/foliate-js`.
+vendored under `vendor/foliate-js`. Its upstream revision and the local changes
+are recorded in `vendor/foliate-js/VENDORED.md`.
 
 ## Usage
 
