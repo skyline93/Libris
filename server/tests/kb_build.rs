@@ -170,7 +170,10 @@ async fn a_build_writes_a_snapshot_and_activates_it() {
     let estimate = kb::estimate(&state, &book).expect("estimate");
     assert_eq!(estimate.passages, 1);
     assert_eq!(estimate.extraction_calls, 1);
-    assert_eq!(estimate.embedding_calls, 1);
+    assert_eq!(
+        estimate.embedding_calls, 2,
+        "one passage batch and one name batch"
+    );
 
     let report = kb::build(&state, &book, &BuildOptions::default())
         .await
@@ -386,7 +389,20 @@ impl Provider for StoryScripted {
     fn embed<'a>(&'a self, texts: &'a [String]) -> BoxFuture<'a, Result<Embedded, LlmError>> {
         Box::pin(async move {
             Ok(Embedded {
-                vectors: texts.iter().map(|_| vec![1.0_f32, 0.0, 0.0, 0.0]).collect(),
+                vectors: texts
+                    .iter()
+                    .map(|text| {
+                        // Distinct texts get unrelated vectors, so resolution
+                        // never merges them by accident.
+                        let mut vector = vec![0.0_f32; 4];
+                        let bucket = text
+                            .bytes()
+                            .fold(0_usize, |acc, byte| acc + usize::from(byte))
+                            % 4;
+                        vector[bucket] = 1.0;
+                        vector
+                    })
+                    .collect(),
                 model: self.embed_model.clone(),
                 usage: Usage::default(),
             })
@@ -542,4 +558,161 @@ async fn a_question_uses_the_graph_when_it_names_an_entity() {
         answer.claims[0].uri.starts_with("libris://b/"),
         "a graph contribution still cites a passage"
     );
+}
+
+// ---- similarity resolution ----------------------------------------------
+
+const NAMES_TEXT: &str = "Mira Voss met M. Voss at Corrow Point. Old Tam kept the light there.";
+
+fn names_reply() -> String {
+    json!({
+        "entities": [
+            {"name": "Mira Voss", "kind": "person", "aliases": [], "quote": "Mira Voss met"},
+            {"name": "M. Voss", "kind": "person", "aliases": [], "quote": "met M. Voss"},
+            {"name": "Old Tam", "kind": "person", "aliases": [], "quote": "Old Tam kept"}
+        ],
+        "relations": []
+    })
+    .to_string()
+}
+
+/// Embeds names near each other and answers boundary questions from a queue.
+struct SimilarityScripted {
+    extraction: String,
+    boundary: Mutex<VecDeque<String>>,
+    m_voss: Vec<f32>,
+}
+
+impl Provider for SimilarityScripted {
+    fn generate<'a>(
+        &'a self,
+        request: &'a GenerateRequest,
+    ) -> BoxFuture<'a, Result<Generated, LlmError>> {
+        Box::pin(async move {
+            let system = request
+                .messages
+                .iter()
+                .find(|message| message.role == "system")
+                .map(|message| message.content.clone())
+                .unwrap_or_default();
+            let text = if system.contains("You extract a knowledge graph") {
+                self.extraction.clone()
+            } else if system.contains("refer to the same person") {
+                self.boundary
+                    .lock()
+                    .expect("lock")
+                    .pop_front()
+                    .unwrap_or_else(|| "{\"same\":false}".to_owned())
+            } else {
+                "{}".to_owned()
+            };
+            Ok(Generated {
+                text,
+                model: "scripted".to_owned(),
+                usage: Usage::default(),
+            })
+        })
+    }
+
+    fn embed<'a>(&'a self, texts: &'a [String]) -> BoxFuture<'a, Result<Embedded, LlmError>> {
+        Box::pin(async move {
+            Ok(Embedded {
+                vectors: texts
+                    .iter()
+                    .map(|text| {
+                        if text.contains("M. Voss") {
+                            self.m_voss.clone()
+                        } else if text.contains("Mira") {
+                            vec![1.0, 0.0, 0.0, 0.0]
+                        } else {
+                            vec![0.0, 1.0, 0.0, 0.0]
+                        }
+                    })
+                    .collect(),
+                model: "scripted-embed".to_owned(),
+                usage: Usage::default(),
+            })
+        })
+    }
+
+    fn embedding_model(&self) -> &'static str {
+        "scripted-embed"
+    }
+
+    fn model_name(&self, _role: libris_server::llm::ModelRole) -> &'static str {
+        "scripted"
+    }
+}
+
+fn similarity_state(dir: &TempDir, boundary: &[&str], m_voss: Vec<f32>) -> AppState {
+    let config = Config {
+        data_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().expect("addr"),
+        web_dir: dir.path().join("web"),
+        max_upload_mb: 16,
+        canonical_origin: None,
+        features_ai: true,
+        llm: None,
+    };
+    let mut state = AppState::new(config).expect("state");
+    state.llm = Some(Llm::with_provider(
+        Arc::new(SimilarityScripted {
+            extraction: names_reply(),
+            boundary: Mutex::new(boundary.iter().map(|answer| (*answer).to_owned()).collect()),
+            m_voss,
+        }),
+        state.db.clone(),
+    ));
+    state
+}
+
+#[tokio::test]
+async fn a_near_identical_name_merges_without_asking() {
+    let dir = TempDir::new().expect("tempdir");
+    let state = similarity_state(&dir, &[], vec![0.99, 0.1, 0.0, 0.0]);
+    let book = import::import_bytes(&state, epub_with(NAMES_TEXT), "Names".to_owned())
+        .await
+        .expect("import")
+        .book
+        .id;
+    let report = kb::build(&state, &book, &BuildOptions::default())
+        .await
+        .expect("build");
+    assert_eq!(
+        report.merged_similar, 1,
+        "Mira Voss and M. Voss are one person"
+    );
+    assert_eq!(report.boundary_asked, 0);
+    assert_eq!(report.entities, 2, "Mira and Old Tam");
+}
+
+#[tokio::test]
+async fn a_boundary_name_merges_only_when_the_model_agrees() {
+    let dir = TempDir::new().expect("tempdir");
+    let state = similarity_state(&dir, &["{\"same\":true}"], vec![0.9, 0.45, 0.0, 0.0]);
+    let book = import::import_bytes(&state, epub_with(NAMES_TEXT), "Names".to_owned())
+        .await
+        .expect("import")
+        .book
+        .id;
+    let report = kb::build(&state, &book, &BuildOptions::default())
+        .await
+        .expect("build");
+    assert_eq!(report.boundary_asked, 1);
+    assert_eq!(report.merged_similar, 1);
+    assert_eq!(report.entities, 2);
+
+    let dir = TempDir::new().expect("tempdir");
+    let state = similarity_state(&dir, &["{\"same\":false}"], vec![0.9, 0.45, 0.0, 0.0]);
+    let book = import::import_bytes(&state, epub_with(NAMES_TEXT), "Names".to_owned())
+        .await
+        .expect("import")
+        .book
+        .id;
+    let report = kb::build(&state, &book, &BuildOptions::default())
+        .await
+        .expect("build");
+    assert_eq!(report.boundary_asked, 1);
+    assert_eq!(report.merged_similar, 0);
+    assert_eq!(report.entities, 3, "a no leaves both names separate");
 }

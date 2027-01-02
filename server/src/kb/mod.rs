@@ -9,6 +9,7 @@ pub mod build;
 pub mod extract;
 pub mod jobs;
 pub mod resolve;
+pub mod similarity;
 pub mod storymap;
 
 pub use build::{BuildOptions, BuildReport, Estimate, build, estimate};

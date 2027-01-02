@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::extract::{self, Extracted};
 use super::resolve::Resolver;
+use super::similarity;
 use super::{jobs, resolve};
 use crate::books::passages::{self, Passage};
 use crate::error::{AppError, Result};
@@ -55,6 +56,10 @@ pub struct BuildReport {
     pub dropped_candidates: usize,
     /// Whether the snapshot was activated.
     pub activated: bool,
+    /// Entities merged by embedding similarity.
+    pub merged_similar: usize,
+    /// Boundary questions asked during resolution.
+    pub boundary_asked: usize,
 }
 
 /// An estimate of what a build would do, before spending anything.
@@ -84,7 +89,8 @@ pub fn estimate(state: &AppState, book: &str) -> Result<Estimate> {
     Ok(Estimate {
         passages: passages.len(),
         extraction_calls: passages.len(),
-        embedding_calls: passages.len().div_ceil(BATCH),
+        // One batch of passages plus one batch of entity names.
+        embedding_calls: passages.len().div_ceil(BATCH) + 1,
         extraction_tokens,
     })
 }
@@ -123,49 +129,16 @@ pub async fn build(state: &AppState, book: &str, options: &BuildOptions) -> Resu
         ..BuildReport::default()
     };
 
-    // Extract one passage at a time; LORE measured that merging passages
-    // loses most relations.
-    let mut extracted = Vec::with_capacity(passages.len());
-    for passage in &passages {
-        if !options.force {
-            let conn = state.db.conn()?;
-            if jobs::done(&conn, book, jobs::EXTRACT, &passage.id, version)? {
-                continue;
-            }
-        }
-        {
-            let conn = state.db.conn()?;
-            jobs::begin(&conn, book, jobs::EXTRACT, &passage.id, version)?;
-        }
-        match extract::extract(state, passage).await {
-            Ok(Some(found)) => {
-                let conn = state.db.conn()?;
-                jobs::finish(&conn, book, jobs::EXTRACT, &passage.id, version)?;
-                report.dropped_candidates += found.dropped;
-                report.extracted += 1;
-                extracted.push((passage.clone(), found));
-            }
-            Ok(None) => {
-                let conn = state.db.conn()?;
-                jobs::fail(&conn, book, jobs::EXTRACT, &passage.id, version, "bad_json")?;
-                report.failed += 1;
-            }
-            Err(error) => {
-                let conn = state.db.conn()?;
-                jobs::fail(
-                    &conn,
-                    book,
-                    jobs::EXTRACT,
-                    &passage.id,
-                    version,
-                    &error.to_string(),
-                )?;
-                return Err(error);
-            }
-        }
-    }
+    let (extracted, extracted_count, failed) =
+        extract_passages(state, book, version, &passages, options).await?;
+    report.extracted = extracted_count;
+    report.failed = failed;
+    report.dropped_candidates = extracted.iter().map(|(_, found)| found.dropped).sum();
 
-    let batch = collect(book, &extracted);
+    let (resolver, resolution) = resolve_entities(state, book, &extracted).await?;
+    let batch = collect(book, &extracted, &resolver);
+    report.merged_similar = resolution.merged;
+    report.boundary_asked = resolution.asked;
     if batch.entities.is_empty() {
         return Err(AppError::conflict(
             "empty_extraction",
@@ -206,27 +179,111 @@ pub async fn build(state: &AppState, book: &str, options: &BuildOptions) -> Resu
     Ok(report)
 }
 
-/// Resolve names across the whole book, then turn extractions into records.
-fn collect(book: &str, extracted: &[(Passage, Extracted)]) -> GraphBatch {
-    let mut resolver = Resolver::default();
+/// Extract every passage once for this version.
+///
+/// Returns the validated extractions, how many ran in this run and how many
+/// failed. Finished units are skipped, so an interrupted build resumes.
+async fn extract_passages(
+    state: &AppState,
+    book: &str,
+    version: crate::store::model::KbVersion,
+    passages: &[Passage],
+    options: &BuildOptions,
+) -> Result<(Vec<(Passage, Extracted)>, usize, usize)> {
+    let mut extracted = Vec::with_capacity(passages.len());
+    let mut done = 0;
+    let mut failed = 0;
+    for passage in passages {
+        if !options.force {
+            let conn = state.db.conn()?;
+            if jobs::done(&conn, book, jobs::EXTRACT, &passage.id, version)? {
+                continue;
+            }
+        }
+        {
+            let conn = state.db.conn()?;
+            jobs::begin(&conn, book, jobs::EXTRACT, &passage.id, version)?;
+        }
+        match extract::extract(state, passage).await {
+            Ok(Some(found)) => {
+                let conn = state.db.conn()?;
+                jobs::finish(&conn, book, jobs::EXTRACT, &passage.id, version)?;
+                done += 1;
+                extracted.push((passage.clone(), found));
+            }
+            Ok(None) => {
+                let conn = state.db.conn()?;
+                jobs::fail(&conn, book, jobs::EXTRACT, &passage.id, version, "bad_json")?;
+                failed += 1;
+            }
+            Err(error) => {
+                let conn = state.db.conn()?;
+                jobs::fail(
+                    &conn,
+                    book,
+                    jobs::EXTRACT,
+                    &passage.id,
+                    version,
+                    &error.to_string(),
+                )?;
+                return Err(error);
+            }
+        }
+    }
+    Ok((extracted, done, failed))
+}
+
+/// Run the exact pass, embed every name and merge what the classifier agrees on.
+///
+/// Returns the resolver the recording step must use and what the merge did.
+async fn resolve_entities(
+    state: &AppState,
+    book: &str,
+    extracted: &[(Passage, Extracted)],
+) -> Result<(Resolver, similarity::Resolution)> {
     // A name first seen without aliases can gain them later; resolve the union
     // so the first id wins consistently.
     let mut aliases: HashMap<String, Vec<String>> = HashMap::new();
+    let mut order = Vec::new();
     for (_, found) in extracted {
         for entity in &found.entities {
+            let key = resolve::key(&entity.name);
+            if !aliases.contains_key(&key) {
+                order.push(entity.name.clone());
+            }
             aliases
-                .entry(resolve::key(&entity.name))
+                .entry(key)
                 .or_default()
                 .extend(entity.aliases.iter().cloned());
         }
     }
-    for (_, found) in extracted {
-        for entity in &found.entities {
-            let key = resolve::key(&entity.name);
-            resolver.resolve(&entity.name, aliases.get(&key).map_or(&[], Vec::as_slice));
-        }
+    let mut resolver = Resolver::default();
+    for name in &order {
+        let key = resolve::key(name);
+        resolver.resolve(name, aliases.get(&key).map_or(&[], Vec::as_slice));
     }
 
+    let llm = state
+        .llm
+        .as_ref()
+        .ok_or_else(|| AppError::from(crate::llm::LlmError::NotConfigured))?;
+    let mut embedded = Vec::with_capacity(order.len());
+    for chunk in order.chunks(BATCH) {
+        let result = llm.embed(chunk).await.map_err(AppError::from)?;
+        for (name, vector) in chunk.iter().zip(result.vectors) {
+            embedded.push((name.clone(), vector));
+        }
+    }
+    let groups = {
+        let conn = state.db.conn()?;
+        similarity::groups(&conn, book, &embedded, &resolver)
+    };
+    let resolution = similarity::merge(state, &mut resolver, &groups).await?;
+    Ok((resolver, resolution))
+}
+
+/// Turn extractions into records using the resolver's ids.
+fn collect(book: &str, extracted: &[(Passage, Extracted)], resolver: &Resolver) -> GraphBatch {
     let mut entities: HashMap<String, Entity> = HashMap::new();
     let mut mentions = Vec::new();
     let mut edges = Vec::new();
