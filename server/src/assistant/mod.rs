@@ -5,8 +5,10 @@
 //! passages that passed [`Scope`](scope::Scope).
 
 pub mod citation;
+pub mod fusion;
 pub mod retrieval;
 pub mod scope;
+pub mod vectors;
 
 pub use citation::{Citation, CitationProblem};
 pub use scope::{BookSet, Scope};

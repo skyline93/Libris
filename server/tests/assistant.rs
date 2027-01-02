@@ -182,3 +182,40 @@ async fn the_reading_tools_use_the_scope_and_verify_quotes() {
     assert!(rejected.ok, "{:?}", rejected.error);
     assert_eq!(rejected.data.expect("data")["valid"], false);
 }
+
+#[tokio::test]
+async fn vectors_are_scoped_and_fused_with_keywords() {
+    use libris_server::assistant::fusion;
+    use libris_server::assistant::vectors;
+
+    let dir = TempDir::new().expect("tempdir");
+    let state = state(&dir);
+    let book = imported(&state).await;
+    let conn = state.db.conn().expect("conn");
+    let found = passages::for_section(&conn, &book, 0).expect("passages");
+    vectors::store(&conn, &found[0].id, "bge-m3", &[1.0, 0.0, 0.0]).expect("store");
+
+    let scope = Scope::single(book.clone(), Some(0));
+    let hits = vectors::search(&conn, "bge-m3", &[1.0, 0.0, 0.0], &scope, 10).expect("search");
+    assert_eq!(hits.len(), 1);
+    assert!((hits[0].score - 1.0).abs() < 1e-5);
+
+    let unrelated = vectors::search(&conn, "bge-m3", &[0.0, 1.0, 0.0], &scope, 10).expect("search");
+    assert!(
+        unrelated.is_empty(),
+        "floor should reject an orthogonal vector"
+    );
+
+    let hidden = Scope::single(book.clone(), Some(-1));
+    assert!(
+        vectors::search(&conn, "bge-m3", &[1.0, 0.0, 0.0], &hidden, 10)
+            .expect("search")
+            .is_empty()
+    );
+
+    let keyword = retrieval::search_fts(&conn, "stormy", &scope, 10).expect("search");
+    let fused = fusion::fuse(&keyword, &hits, 10);
+    assert_eq!(fused.len(), 1);
+    assert_eq!(fused[0].keyword_rank, Some(1));
+    assert_eq!(fused[0].vector_rank, Some(1));
+}
